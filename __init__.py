@@ -32,6 +32,42 @@ GREEN = "{66}"
 BLUE = "{67}"
 VIOLET = "{68}"
 
+# In-memory last successful result (survives within process between outside-window fetches)
+_LAST_RESULT: Dict[str, Any] = {}
+
+
+def _parse_hhmm(value: str, default: str) -> Tuple[int, int]:
+    """Parse 'HH:MM' or 'H.MM' / 'H:MM' into (hour, minute)."""
+    raw = (value or default).strip().replace(".", ":")
+    parts = raw.split(":")
+    try:
+        h = int(parts[0])
+        m = int(parts[1]) if len(parts) > 1 else 0
+        if not (0 <= h <= 23 and 0 <= m <= 59):
+            raise ValueError
+        return h, m
+    except (ValueError, IndexError):
+        dh, dm = default.replace(".", ":").split(":")
+        return int(dh), int(dm)
+
+
+def _minutes_since_midnight(h: int, m: int) -> int:
+    return h * 60 + m
+
+
+def _within_test_window(now: datetime, start: str, end: str) -> bool:
+    """True if local time is between start and end (inclusive), default 08:15–18:00."""
+    sh, sm = _parse_hhmm(start, "08:15")
+    eh, em = _parse_hhmm(end, "18:00")
+    cur = _minutes_since_midnight(now.hour, now.minute)
+    s = _minutes_since_midnight(sh, sm)
+    e = _minutes_since_midnight(eh, em)
+    if s <= e:
+        return s <= cur <= e
+    # Window crosses midnight
+    return cur >= s or cur <= e
+
+
 
 def _tile_len(s: str) -> int:
     codes = re.findall(r"\{\d{2}\}", s)
@@ -192,20 +228,63 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             errors.append("payload_mb must be a number between 1 and 500")
         refresh = config.get("refresh_seconds", 3600)
         if not isinstance(refresh, int) or refresh < 300:
-            errors.append("refresh_seconds must be an integer >= 300")
-        for key in ("run_upload", "run_download"):
+            errors.append("refresh_seconds must be an integer >= 300 (interval between tests)")
+        for key in ("run_upload", "run_download", "run_test_now"):
             if key in config and not isinstance(config[key], bool):
                 errors.append(f"{key} must be a boolean")
+        for key, default in (("start_time", "08:15"), ("end_time", "18:00")):
+            val = config.get(key, default)
+            if not isinstance(val, str):
+                errors.append(f"{key} must be a string like HH:MM")
+                continue
+            try:
+                _parse_hhmm(val, default)
+            except Exception:
+                errors.append(f"{key} must be HH:MM (e.g. 08:15)")
         return errors
 
     def on_config_change(self, old_config: Dict[str, Any], new_config: Dict[str, Any]) -> None:
+        """Clear cache on any config save so 'Run test now' takes effect immediately."""
         try:
             self.clear_cache()
         except Exception:
             pass
 
     def fetch_data(self) -> PluginResult:
+        global _LAST_RESULT
         try:
+            start_time = str(self.config.get("start_time", "08:15") or "08:15")
+            end_time = str(self.config.get("end_time", "18:00") or "18:00")
+            force_run = bool(self.config.get("run_test_now", False))
+            # Use local time for the daily window
+            now_local = datetime.now().astimezone()
+            in_window = _within_test_window(now_local, start_time, end_time)
+
+            # run_test_now: bypass schedule and execute a full speed test
+            if force_run:
+                in_window = True
+
+            if not in_window:
+                # Outside schedule: return last result if any, else a clear status
+                if _LAST_RESULT:
+                    data = dict(_LAST_RESULT)
+                    data["in_test_window"] = "NO"
+                    data["window_status"] = "OUTSIDE"
+                    data["start_time"] = start_time
+                    data["end_time"] = end_time
+                    data["last_updated"] = data.get("last_updated", "")
+                    return PluginResult(available=True, data=data)
+                return PluginResult(
+                    available=False,
+                    error=f"Outside test window {start_time}–{end_time}",
+                    data={
+                        "in_test_window": "NO",
+                        "window_status": "OUTSIDE",
+                        "start_time": start_time,
+                        "end_time": end_time,
+                    },
+                )
+
             payload_mb = int(self.config.get("payload_mb", 30) or 30)
             payload_mb = max(1, min(500, payload_mb))
             payload_bytes = payload_mb * 1000 * 1000  # decimal MB for ISP-style figures
@@ -279,8 +358,15 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "note_row3": r3,
                 "note_block": block,
                 "summary": f"D {_fmt_mbps(down_mbps)} U {_fmt_mbps(up_mbps)} Mbps"[:40],
+                "start_time": start_time,
+                "end_time": end_time,
+                "in_test_window": "YES",
+                "window_status": "FORCED" if force_run else "ACTIVE",
+                "run_test_now": "YES" if force_run else "NO",
+                "interval_seconds": str(int(self.config.get("refresh_seconds", 3600) or 3600)),
                 "last_updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             }
+            _LAST_RESULT = dict(data)
             return PluginResult(available=True, data=data)
         except Exception as e:
             logger.exception("gigaclear_network_speed error")

@@ -4,6 +4,27 @@ Measures **download** and **upload** throughput in **Mbps**, plus **ping** and *
 
 The test uses Cloudflare’s public speed endpoints from the FiestaBoard host (your Gigaclear line if that is the network path).
 
+## Run test now
+
+FiestaBoard has no custom dashboard buttons. To force a test immediately:
+
+1. Open **Integrations → Gigaclear network speed**
+2. Switch **Run test now** to **ON**
+3. Click **Save Changes** — a full speed test runs at once (schedule is ignored)
+4. Optionally switch **Run test now** back to **OFF** so only the daily window applies
+
+## Test schedule
+
+| Setting | Default | Meaning |
+|---------|---------|---------|
+| **Start time** | **08:15** | First test of the day (local time) |
+| **End time** | **18:00** | No new tests after this time |
+| **Interval** (`refresh_seconds`) | **3600** | Run every *n* seconds while inside the window |
+
+Outside the window the plugin keeps the **last successful** result (or reports outside window if none yet).
+
+Also set the FiestaBoard page/plugin refresh to the same interval so fetches occur on schedule.
+
 ## Enable
 
 1. **Integrations** → **Gigaclear network speed**

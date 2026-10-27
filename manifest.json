@@ -1,8 +1,8 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.0.0",
-  "description": "Measure Gigaclear line speed in Mbps (download, upload, ping). Configurable payload size (default 30 MB). Vestaboard Note 15\u00d73.",
+  "version": "1.2.0",
+  "description": "Gigaclear line speed in Mbps. Schedule 08:15\u201318:00 or use Run test now + Save. Vestaboard Note 15\u00d73.",
   "author": "peterdgreenway",
   "icon": "activity",
   "category": "data",
@@ -34,6 +34,32 @@
   "settings_schema": {
     "type": "object",
     "properties": {
+      "run_test_now": {
+        "type": "boolean",
+        "title": "Run test now",
+        "description": "Turn ON and click Save Changes to run a speed test immediately (ignores start/end schedule). Turn OFF afterwards if you only want scheduled tests.",
+        "default": false
+      },
+      "start_time": {
+        "type": "string",
+        "title": "Start time (first test)",
+        "description": "Local time for the first test of the day (HH:MM). Default 08:15.",
+        "default": "08:15"
+      },
+      "end_time": {
+        "type": "string",
+        "title": "End time (last test)",
+        "description": "Local time after which no new tests run (HH:MM). Default 18:00.",
+        "default": "18:00"
+      },
+      "refresh_seconds": {
+        "type": "integer",
+        "title": "Interval between tests (seconds)",
+        "description": "How often to run a test while inside the start\u2013end window. Set this in FiestaBoard refresh as well. Default 3600 (1 hour).",
+        "default": 3600,
+        "minimum": 300,
+        "maximum": 86400
+      },
       "payload_mb": {
         "type": "integer",
         "title": "Download payload (MB)",
@@ -66,14 +92,6 @@
         "default": 120,
         "minimum": 30,
         "maximum": 600
-      },
-      "refresh_seconds": {
-        "type": "integer",
-        "title": "Refresh Interval (seconds)",
-        "description": "How often to re-run the speed test. Prefer 1800\u20133600 to avoid constant load.",
-        "default": 3600,
-        "minimum": 300,
-        "maximum": 86400
       }
     }
   },
@@ -102,7 +120,13 @@
       "note_row3",
       "note_block",
       "summary",
-      "last_updated"
+      "last_updated",
+      "start_time",
+      "end_time",
+      "in_test_window",
+      "window_status",
+      "interval_seconds",
+      "run_test_now"
     ]
   },
   "max_lengths": {
@@ -129,6 +153,12 @@
     "note_row3": 15,
     "note_block": 70,
     "summary": 40,
-    "last_updated": 20
+    "last_updated": 20,
+    "start_time": 5,
+    "end_time": 5,
+    "in_test_window": 3,
+    "window_status": 10,
+    "interval_seconds": 6,
+    "run_test_now": 3
   }
 }

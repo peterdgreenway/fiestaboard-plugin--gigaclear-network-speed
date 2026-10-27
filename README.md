@@ -5,6 +5,7 @@ Vestaboard **Note** (15×3) plugin that measures line speed in **Mbps**.
 - Download & upload throughput
 - Ping and jitter
 - Configurable payload (default **30 MB** download)
+- Test window **08:15–18:00** (local), every *n* seconds
 - Author: **peterdgreenway**
 
 ## Note layout
