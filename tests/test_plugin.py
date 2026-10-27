@@ -1,0 +1,83 @@
+"""Tests for gigaclear_network_speed plugin."""
+
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+from unittest.mock import patch
+
+fake_base = ModuleType("src.plugins.base")
+
+
+class PluginBase:
+    def __init__(self, manifest=None):
+        self.manifest = manifest or {}
+        self.config = {}
+
+    def clear_cache(self):
+        pass
+
+
+class PluginResult:
+    def __init__(self, available=True, data=None, error=None):
+        self.available = available
+        self.data = data or {}
+        self.error = error
+
+
+fake_base.PluginBase = PluginBase
+fake_base.PluginResult = PluginResult
+sys.modules.setdefault("src", ModuleType("src"))
+sys.modules.setdefault("src.plugins", ModuleType("src.plugins"))
+sys.modules["src.plugins.base"] = fake_base
+
+spec = importlib.util.spec_from_file_location(
+    "gigaclear_network_speed",
+    Path(__file__).resolve().parent.parent / "__init__.py",
+)
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+def test_plugin_id():
+    assert mod.GigaclearNetworkSpeedPlugin({}).plugin_id == "gigaclear_network_speed"
+
+
+def test_mbps_math():
+    # 10_000_000 bytes in 1 second = 80 Mbps
+    assert abs(mod._mbps(10_000_000, 1.0) - 80.0) < 0.01
+
+
+def test_note_rows_max_15():
+    block, r1, r2, r3 = mod._format_note(940.0, 110.0, 12.0, 30)
+    assert mod._tile_len(r1) <= 15
+    assert mod._tile_len(r2) <= 15
+    assert len(r3) == 15
+    assert "Mbps" in r1
+    assert "30MB" in r3
+
+
+def test_default_payload_validation():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    assert p.validate_config({"payload_mb": 30, "refresh_seconds": 3600}) == []
+    assert p.validate_config({"payload_mb": 0, "refresh_seconds": 3600})
+
+
+def test_fetch_mocked():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p.config = {
+        "payload_mb": 30,
+        "upload_payload_mb": 5,
+        "run_download": True,
+        "run_upload": True,
+        "refresh_seconds": 3600,
+    }
+    with patch.object(mod, "_measure_latency", return_value=(12.5, 1.2)), patch.object(
+        mod, "_download_test", return_value=(850.0, 30_000_000, 0.28)
+    ), patch.object(mod, "_upload_test", return_value=(100.0, 5_000_000, 0.4)):
+        r = p.fetch_data()
+    assert r.available
+    assert r.data["payload_mb"] == "30"
+    assert "850" in r.data["download_mbps"]
+    assert r.data["isp_label"] == "Gigaclear"
+    assert mod._tile_len(r.data["note_row1"]) <= 15

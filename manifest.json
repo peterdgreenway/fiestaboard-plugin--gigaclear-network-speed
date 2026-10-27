@@ -1,0 +1,134 @@
+{
+  "id": "gigaclear_network_speed",
+  "name": "Gigaclear network speed",
+  "version": "1.0.0",
+  "description": "Measure Gigaclear line speed in Mbps (download, upload, ping). Configurable payload size (default 30 MB). Vestaboard Note 15\u00d73.",
+  "author": "peterdgreenway",
+  "icon": "activity",
+  "category": "data",
+  "repository": "https://github.com/peterdgreenway/fiestaboard-plugin--gigaclear-network-speed",
+  "documentation": "docs/SETUP.md",
+  "min_refresh_seconds": 300,
+  "teaser": "{66} D 940 Mbps ",
+  "previews": [
+    {
+      "device_type": "note",
+      "rows": [
+        "{66} D 940 Mbps  ",
+        "{63} U 110 Mbps  ",
+        "12ms 30MB      "
+      ]
+    },
+    {
+      "device_type": "flagship",
+      "rows": [
+        "GIGACLEAR SPEED      ",
+        "{66} Down  940 Mbps   ",
+        "{63} Up    110 Mbps   ",
+        "Ping 12ms  Payload 30",
+        "                      ",
+        "                      "
+      ]
+    }
+  ],
+  "settings_schema": {
+    "type": "object",
+    "properties": {
+      "payload_mb": {
+        "type": "integer",
+        "title": "Download payload (MB)",
+        "description": "Size of the download test payload in megabytes. Larger values measure sustained throughput more accurately. Default 30.",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 500
+      },
+      "upload_payload_mb": {
+        "type": "integer",
+        "title": "Upload payload (MB)",
+        "description": "Size of the upload test payload in megabytes. Default 10 (upload is heavier on the host).",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "run_download": {
+        "type": "boolean",
+        "title": "Run download test",
+        "default": true
+      },
+      "run_upload": {
+        "type": "boolean",
+        "title": "Run upload test",
+        "default": true
+      },
+      "timeout_seconds": {
+        "type": "integer",
+        "title": "Test timeout (seconds)",
+        "default": 120,
+        "minimum": 30,
+        "maximum": 600
+      },
+      "refresh_seconds": {
+        "type": "integer",
+        "title": "Refresh Interval (seconds)",
+        "description": "How often to re-run the speed test. Prefer 1800\u20133600 to avoid constant load.",
+        "default": 3600,
+        "minimum": 300,
+        "maximum": 86400
+      }
+    }
+  },
+  "variables": {
+    "simple": [
+      "download_mbps",
+      "upload_mbps",
+      "download_mbps_int",
+      "upload_mbps_int",
+      "ping_ms",
+      "ping_ms_int",
+      "jitter_ms",
+      "payload_mb",
+      "upload_payload_mb",
+      "download_bytes",
+      "upload_bytes",
+      "download_seconds",
+      "upload_seconds",
+      "download_colour",
+      "upload_colour",
+      "quality",
+      "isp_label",
+      "test_server",
+      "note_row1",
+      "note_row2",
+      "note_row3",
+      "note_block",
+      "summary",
+      "last_updated"
+    ]
+  },
+  "max_lengths": {
+    "download_mbps": 10,
+    "upload_mbps": 10,
+    "download_mbps_int": 5,
+    "upload_mbps_int": 5,
+    "ping_ms": 8,
+    "ping_ms_int": 5,
+    "jitter_ms": 8,
+    "payload_mb": 4,
+    "upload_payload_mb": 4,
+    "download_bytes": 12,
+    "upload_bytes": 12,
+    "download_seconds": 8,
+    "upload_seconds": 8,
+    "download_colour": 4,
+    "upload_colour": 4,
+    "quality": 10,
+    "isp_label": 12,
+    "test_server": 12,
+    "note_row1": 22,
+    "note_row2": 22,
+    "note_row3": 15,
+    "note_block": 70,
+    "summary": 40,
+    "last_updated": 20
+  }
+}

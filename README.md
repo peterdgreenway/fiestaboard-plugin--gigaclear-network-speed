@@ -1,0 +1,30 @@
+# FiestaBoard plugin: Gigaclear network speed
+
+Vestaboard **Note** (15×3) plugin that measures line speed in **Mbps**.
+
+- Download & upload throughput
+- Ping and jitter
+- Configurable payload (default **30 MB** download)
+- Author: **peterdgreenway**
+
+## Note layout
+
+```
+{{gigaclear_network_speed.note_row1}}
+{{gigaclear_network_speed.note_row2}}
+{{gigaclear_network_speed.note_row3}}
+```
+
+## Install
+
+```bash
+curl -X POST http://localhost:4420/api/plugins/install \
+  -H "Content-Type: application/json" \
+  -d '{"repository": "https://github.com/peterdgreenway/fiestaboard-plugin--gigaclear-network-speed"}'
+```
+
+Repo: https://github.com/peterdgreenway/fiestaboard-plugin--gigaclear-network-speed
+
+## Licence
+
+MIT
