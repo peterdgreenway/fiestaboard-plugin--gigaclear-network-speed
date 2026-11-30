@@ -115,6 +115,29 @@ def test_fetch_data_returns_testing_note_without_blocking():
     assert p._test_running
 
 
+def test_completed_result_waits_for_testing_display_window():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p.config = {"start_time": "00:00", "end_time": "23:59", "refresh_seconds": 3600}
+    p._test_started_at = 100.0
+    p._last_test_finished = 105.0
+    p._test_result = mod.PluginResult(
+        available=True,
+        data={"note_row1": "GIGACLEAR SPEED", "note_row2": "{66} DOWN  250mbps"},
+    )
+
+    # The test has completed, but less than the 30-second visible window elapsed.
+    with patch.object(mod.time, "monotonic", return_value=120.0):
+        testing = p.fetch_data()
+    assert testing.data["window_status"] == "TESTING"
+    assert testing.data["note_row2"] == "{65} DOWN  ???mbps"
+
+    # Once the display window has elapsed, publish the measured result.
+    with patch.object(mod.time, "monotonic", return_value=131.0):
+        completed = p.fetch_data()
+    assert completed is p._test_result
+    assert completed.data["note_row2"] == "{66} DOWN  250mbps"
+
+
 def test_default_payload_validation():
     p = mod.GigaclearNetworkSpeedPlugin({})
     assert p.validate_config({
