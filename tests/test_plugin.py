@@ -68,8 +68,8 @@ def test_note_rows_max_15_and_integer_speeds_align():
 def test_default_payload_validation():
     p = mod.GigaclearNetworkSpeedPlugin({})
     assert p.validate_config({
-        "payload_mb": 30,
-        "upload_payload_mb": 30,
+        "payload_mb": 50,
+        "upload_payload_mb": 50,
         "sample_count": 3,
         "parallel_connections": 4,
         "refresh_seconds": 3600,
@@ -77,6 +77,16 @@ def test_default_payload_validation():
     assert p.validate_config({"payload_mb": 0, "refresh_seconds": 3600})
     assert p.validate_config({"sample_count": 1})
     assert p.validate_config({"sample_count": 6})
+
+
+def test_parallel_transfer_splits_payload_without_losing_bytes():
+    def fake_single(size, timeout):
+        return size, 0.0
+
+    rate, transferred, elapsed = mod._parallel_transfer(fake_single, 101, 30, 4)
+    assert transferred == 101
+    assert elapsed > 0
+    assert rate > 0
 
 
 def test_repeated_test_uses_median_and_totals():
