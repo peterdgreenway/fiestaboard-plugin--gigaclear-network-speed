@@ -115,7 +115,7 @@ def test_fetch_data_returns_testing_note_without_blocking():
     assert p._test_running
 
 
-def test_completed_result_waits_for_testing_display_window():
+def test_completed_result_is_published_immediately_after_worker_finishes():
     p = mod.GigaclearNetworkSpeedPlugin({})
     p.config = {"start_time": "00:00", "end_time": "23:59", "refresh_seconds": 3600}
     p._test_started_at = 100.0
@@ -125,14 +125,8 @@ def test_completed_result_waits_for_testing_display_window():
         data={"note_row1": "GIGACLEAR SPEED", "note_row2": "{66} DOWN  250mbps"},
     )
 
-    # The test has completed, but less than the 150-second visible window elapsed.
-    with patch.object(mod.time, "monotonic", return_value=120.0):
-        testing = p.fetch_data()
-    assert testing.data["window_status"] == "TESTING"
-    assert testing.data["note_row2"] == "{65} DOWN  ???mbps"
-
-    # Once the display window has elapsed, publish the measured result.
-    with patch.object(mod.time, "monotonic", return_value=251.0):
+    # Once the worker has completed, the next display refresh must publish its result.
+    with patch.object(mod.time, "monotonic", return_value=106.0):
         completed = p.fetch_data()
     assert completed is p._test_result
     assert completed.data["note_row2"] == "{66} DOWN  250mbps"
