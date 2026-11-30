@@ -285,7 +285,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "note_row1": row1,
                 "note_row2": row2,
                 "note_row3": row3,
-                "note_block": f"{row1}\\n{row2}\\n{row3}",
+                "note_block": f"{row1}\n{row2}\n{row3}",
                 "quality": "TESTING",
                 "summary": "Gigaclear speed test in progress",
                 "isp_label": "Gigaclear",
