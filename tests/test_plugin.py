@@ -125,17 +125,79 @@ def test_completed_result_waits_for_testing_display_window():
         data={"note_row1": "GIGACLEAR SPEED", "note_row2": "{66} DOWN  250mbps"},
     )
 
-    # The test has completed, but less than the 30-second visible window elapsed.
+    # The test has completed, but less than the 150-second visible window elapsed.
     with patch.object(mod.time, "monotonic", return_value=120.0):
         testing = p.fetch_data()
     assert testing.data["window_status"] == "TESTING"
     assert testing.data["note_row2"] == "{65} DOWN  ???mbps"
 
     # Once the display window has elapsed, publish the measured result.
-    with patch.object(mod.time, "monotonic", return_value=131.0):
+    with patch.object(mod.time, "monotonic", return_value=251.0):
         completed = p.fetch_data()
     assert completed is p._test_result
     assert completed.data["note_row2"] == "{66} DOWN  250mbps"
+
+
+
+def test_forced_second_test_starts_even_during_previous_display_hold():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p.config = {"start_time": "00:00", "end_time": "23:59", "refresh_seconds": 3600}
+    p._test_started_at = 100.0
+    p._last_test_finished = 105.0
+    p._test_result = mod.PluginResult(available=True, data={"window_status": "ACTIVE"})
+    p._force_run_pending = True
+
+    class DummyThread:
+        def __init__(self, target, **kwargs):
+            self.target = target
+        def start(self):
+            pass
+
+    with patch.object(mod.threading, "Thread", DummyThread), patch.object(
+        mod.time, "monotonic", return_value=120.0
+    ):
+        result = p.fetch_data()
+
+    assert result.data["window_status"] == "TESTING"
+    assert p._test_running
+    assert p._test_result is None
+    assert not p._force_run_pending
+
+
+def test_scheduled_second_test_starts_after_interval():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p.config = {"start_time": "00:00", "end_time": "23:59", "refresh_seconds": 300}
+    p._test_started_at = 100.0
+    p._last_test_finished = 100.0
+    p._test_result = mod.PluginResult(available=True, data={"window_status": "ACTIVE"})
+
+    class DummyThread:
+        def __init__(self, target, **kwargs):
+            self.target = target
+        def start(self):
+            pass
+
+    with patch.object(mod.threading, "Thread", DummyThread), patch.object(
+        mod.time, "monotonic", return_value=401.0
+    ):
+        result = p.fetch_data()
+
+    assert result.data["window_status"] == "TESTING"
+    assert p._test_running
+    assert p._test_result is None
+
+def test_worker_waits_two_seconds_before_measurement():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    result = mod.PluginResult(available=True, data={"window_status": "ACTIVE"})
+    with patch.object(mod.time, "sleep") as sleep, patch.object(
+        p, "_perform_test", return_value=result
+    ) as perform:
+        p._run_test_worker()
+
+    sleep.assert_called_once_with(2)
+    perform.assert_called_once_with()
+    assert p._test_result is result
+    assert not p._test_running
 
 
 def test_default_payload_validation():
