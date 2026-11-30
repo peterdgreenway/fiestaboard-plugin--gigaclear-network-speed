@@ -69,6 +69,21 @@ def test_speed_colour_uses_inclusive_plus_minus_15_percent_band():
     assert mod._speed_colour(0.0) == mod.RED
 
 
+def test_speed_colour_supports_custom_expected_speed_and_tolerance():
+    assert mod._speed_colour(270.0, expected=300.0, tolerance_percent=10.0) == mod.GREEN
+    assert mod._speed_colour(330.0, expected=300.0, tolerance_percent=10.0) == mod.GREEN
+    assert mod._speed_colour(269.99, expected=300.0, tolerance_percent=10.0) == mod.RED
+    assert mod._speed_colour(330.01, expected=300.0, tolerance_percent=10.0) == mod.RED
+
+
+def test_note_format_uses_custom_expected_speed_and_tolerance():
+    _, _, row2, row3 = mod._format_note(
+        300.0, 260.0, 10.0, 50, expected_speed_mbps=300.0, tolerance_percent=10.0
+    )
+    assert row2 == "{66} DOWN  300mbps"
+    assert row3 == "{63} UP    260mbps"
+
+
 def test_download_and_upload_tiles_are_assessed_independently():
     _, _, row2, row3 = mod._format_note(250.0, 200.0, 10.0, 50)
     assert row2 == "{66} DOWN  250mbps"
@@ -206,6 +221,11 @@ def test_default_payload_validation():
     assert p.validate_config({"payload_mb": 0, "refresh_seconds": 3600})
     assert p.validate_config({"sample_count": 1})
     assert p.validate_config({"sample_count": 6})
+    assert p.validate_config({"expected_speed_mbps": 0})
+    assert p.validate_config({"expected_speed_mbps": 10001})
+    assert p.validate_config({"tolerance_percent": -1})
+    assert p.validate_config({"tolerance_percent": 101})
+    assert p.validate_config({"expected_speed_mbps": 300, "tolerance_percent": 10}) == []
 
 
 def test_parallel_transfer_splits_payload_without_losing_bytes():
@@ -254,6 +274,8 @@ def test_fetch_mocked():
         "run_download": True,
         "run_upload": True,
         "refresh_seconds": 3600,
+        "expected_speed_mbps": 300,
+        "tolerance_percent": 10,
     }
     with patch.object(mod, "_measure_latency", return_value=(12.5, 1.2)), patch.object(
         mod, "_download_test", return_value=(850.0, 30_000_000, 0.28)
@@ -272,4 +294,8 @@ def test_fetch_mocked():
     assert download.call_count == 3
     assert upload.call_count == 3
     assert r.data["isp_label"] == "Gigaclear"
+    assert r.data["expected_speed_mbps"] == "300.0"
+    assert r.data["tolerance_percent"] == "10.0"
+    assert r.data["acceptable_min_mbps"] == "270.00"
+    assert r.data["acceptable_max_mbps"] == "330.00"
     assert mod._tile_len(r.data["note_row1"]) <= 15
