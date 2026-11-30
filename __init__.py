@@ -23,6 +23,9 @@ NOTE_WIDTH = 15
 # Keep a conservative 8 MB ceiling per HTTP request.
 MAX_REQUEST_BYTES = 8_000_000
 MAX_PARALLEL_CONNECTIONS = 64
+# Keep the in-progress state visible long enough for a normal board poll/render
+# to publish it, even when the measurements finish between two display ticks.
+MIN_TESTING_DISPLAY_SECONDS = 30
 PLUGIN_UA = "FiestaBoard-Gigaclear-Speed/1.0 (+https://fiestaboard.app)"
 
 # Cloudflare public speed endpoints (no API key)
@@ -267,6 +270,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         self._test_lock = threading.Lock()
         self._test_running = False
         self._test_result: PluginResult | None = None
+        self._test_started_at = 0.0
         self._last_test_finished = 0.0
         self._force_run_pending = False
 
@@ -317,6 +321,15 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if self._test_running:
                 return self._testing_result()
 
+            # A fast test can finish before FiestaBoard's next display poll.
+            # Hold the yellow ??? state for a minimum visible window so at
+            # least one subsequent render can publish the testing indicator.
+            if self._test_result is not None:
+                elapsed = time.monotonic() - self._test_started_at
+                if elapsed < MIN_TESTING_DISPLAY_SECONDS:
+                    return self._testing_result()
+                return self._test_result
+
             interval = max(300, int(self.config.get("refresh_seconds", 3600) or 3600))
             due = self._force_run_pending or (
                 in_window
@@ -328,6 +341,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
 
             if due and in_window:
                 self._test_running = True
+                self._test_started_at = time.monotonic()
                 self._force_run_pending = False
                 self._test_result = None
                 worker = threading.Thread(
