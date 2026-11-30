@@ -271,7 +271,6 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         self._test_lock = threading.Lock()
         self._test_running = False
         self._test_result: PluginResult | None = None
-        self._last_test_started = 0.0
         self._last_test_finished = 0.0
         self._force_run_pending = False
 
@@ -333,7 +332,6 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
 
             if due and in_window:
                 self._test_running = True
-                self._last_test_started = time.monotonic()
                 self._force_run_pending = False
                 self._test_result = None
                 worker = threading.Thread(
