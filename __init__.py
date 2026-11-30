@@ -255,7 +255,7 @@ def _format_note(
     row2 = f"{down_colour} DOWN  {down_value}mbps"
     row3 = f"{up_colour} UP    {up_value}mbps"
 
-    block = f"{row1}\\n{row2}\\n{row3}"
+    block = f"{row1}\n{row2}\n{row3}"
     return block, row1, row2, row3
 
 
