@@ -5,8 +5,8 @@ Vestaboard **Note** (15×3) plugin that measures line speed in **Mbps**. Version
 - Download & upload throughput
 - Ping and jitter
 - Minimum/maximum sample speeds for diagnosing inconsistent results
-- Four parallel HTTP connections per sample, with three independent samples per direction; the **median aggregate throughput** is displayed
-- Configurable payloads (default **50 MB** per sample in each direction)
+- Parallel HTTP connections per sample (automatically increased when needed to keep each request at or below 8 MB), with three independent samples per direction; the **median aggregate throughput** is displayed
+- Configurable payloads (default **50 MB** per sample in each direction); 50 MB samples automatically use at least seven connections
 - Test window **08:15–18:00** (local), every *n* seconds
 - Author: **peterdgreenway**
 
