@@ -184,33 +184,23 @@ def _format_note(
     payload_mb: int,
 ) -> Tuple[str, str, str, str]:
     """
-    Note 15×3 — every row ≤ 15 tiles.
+    Vestaboard Note 15×3 layout.
 
-      {66} D 940 Mbps
-      {63} U 110 Mbps
-      12ms 30MB
+    Row 1: GIGACLEAR SPEED
+    Row 2: blue tile + DOWN + right-aligned integer Mbps
+    Row 3: violet tile + UP + right-aligned integer Mbps
+
+    The numeric fields share the same start column. Ping and payload
+    remain available as plugin variables but are not shown on the Note.
     """
-    dc = _speed_colour(down_mbps)
-    uc = _speed_colour(up_mbps)
+    down_value = str(max(0, int(round(down_mbps))))[-5:].rjust(5)
+    up_value = str(max(0, int(round(up_mbps))))[-5:].rjust(5)
 
-    d_txt = f" D {_fmt_mbps(down_mbps)} Mbps"
-    # 1 colour + text ≤ 15 tiles → text budget 14
-    d_txt = d_txt[:14].ljust(14)
-    row1 = f"{dc}{d_txt}"
-    while _tile_len(row1) > NOTE_WIDTH and len(d_txt) > 0:
-        d_txt = d_txt[:-1]
-        row1 = f"{dc}{d_txt.ljust(14)[:14]}"
+    row1 = _pad("GIGACLEAR SPEED")
+    row2 = f"{BLUE} DOWN {down_value}mbs"
+    row3 = f"{VIOLET} UP   {up_value}mbs"
 
-    u_txt = f" U {_fmt_mbps(up_mbps)} Mbps"[:14].ljust(14)
-    row2 = f"{uc}{u_txt}"
-    while _tile_len(row2) > NOTE_WIDTH and len(u_txt) > 0:
-        u_txt = u_txt[:-1]
-        row2 = f"{uc}{u_txt.ljust(14)[:14]}"
-
-    ping_s = f"{ping_ms:.0f}ms" if ping_ms > 0 else "--ms"
-    row3 = _pad(f"{ping_s} {payload_mb}MB")
-
-    block = f"{row1}\n{row2}\n{row3}"
+    block = f"{row1}\\n{row2}\\n{row3}"
     return block, row1, row2, row3
 
 
@@ -348,8 +338,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "upload_bytes": str(up_bytes),
                 "download_seconds": f"{down_secs:.2f}",
                 "upload_seconds": f"{up_secs:.2f}",
-                "download_colour": _speed_colour(down_mbps),
-                "upload_colour": _speed_colour(up_mbps),
+                "download_colour": BLUE,
+                "upload_colour": VIOLET,
                 "quality": quality,
                 "isp_label": "Gigaclear",
                 "test_server": "Cloudflare",
