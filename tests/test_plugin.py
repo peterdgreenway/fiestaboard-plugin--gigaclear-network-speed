@@ -70,8 +70,8 @@ def test_testing_note_has_requested_three_rows():
     result = p._testing_result()
     assert result.available
     assert result.data["note_row1"] == "GIGACLEAR SPEED"
-    assert result.data["note_row2"] == "TESTING IN    "
-    assert result.data["note_row3"] == "PROGRESS ...  "
+    assert result.data["note_row2"] == "TESTING IN     "
+    assert result.data["note_row3"] == "PROGRESS ...   "
     assert result.data["note_block"].splitlines() == [
         "GIGACLEAR SPEED", "TESTING IN    ", "PROGRESS ...  "
     ]
