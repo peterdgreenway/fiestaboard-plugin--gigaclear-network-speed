@@ -1,7 +1,7 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "live_data": true,
   "description": "Gigaclear line speed with 250 Mbps target status tiles in a Vestaboard Note 15×3.",
   "author": "peterdgreenway",
@@ -66,6 +66,22 @@
         "title": "End time (last test)",
         "description": "Local time after which no new tests run (HH:MM). Default 18:00.",
         "default": "18:00"
+      },
+      "expected_speed_mbps": {
+        "type": "number",
+        "title": "Expected service speed (Mbps)",
+        "description": "Rated download and upload speed used for the green/red status tiles. Default 250 Mbps.",
+        "default": 250,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "tolerance_percent": {
+        "type": "number",
+        "title": "Speed tolerance (± percent)",
+        "description": "Allowed percentage below or above the expected speed for a green tile. Default ±15%.",
+        "default": 15,
+        "minimum": 0,
+        "maximum": 100
       },
       "refresh_seconds": {
         "type": "integer",
@@ -163,6 +179,10 @@
       "in_test_window",
       "window_status",
       "interval_seconds",
+      "expected_speed_mbps",
+      "tolerance_percent",
+      "acceptable_min_mbps",
+      "acceptable_max_mbps",
       "run_test_now"
     ]
   },
@@ -202,6 +222,10 @@
     "in_test_window": 3,
     "window_status": 10,
     "interval_seconds": 6,
+    "expected_speed_mbps": 8,
+    "tolerance_percent": 5,
+    "acceptable_min_mbps": 8,
+    "acceptable_max_mbps": 8,
     "run_test_now": 3
   }
 }

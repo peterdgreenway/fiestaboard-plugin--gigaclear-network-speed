@@ -1,6 +1,6 @@
 # FiestaBoard plugin: Gigaclear network speed
 
-Vestaboard **Note** (15×3) plugin that measures line speed in **Mbps**. Version 1.4.2 displays a fixed title, blue DOWN line and violet UP line, with rounded integer speeds aligned in the same column.
+Vestaboard **Note** (15×3) plugin that measures line speed in **Mbps**. Version 1.4.8 displays a fixed title and independently colour-coded DOWN/UP lines, with rounded integer speeds aligned in the same column.
 
 - Shows a temporary **GIGACLEAR SPEED / TESTING IN / PROGRESS ...** Note while measurements run in the background, then replaces it with the completed readings
 - Download & upload throughput
@@ -8,6 +8,7 @@ Vestaboard **Note** (15×3) plugin that measures line speed in **Mbps**. Version
 - Minimum/maximum sample speeds for diagnosing inconsistent results
 - Parallel HTTP connections per sample (automatically increased when needed to keep each request at or below 8 MB), with three independent samples per direction; the **median aggregate throughput** is displayed
 - Configurable payloads (default **50 MB** per sample in each direction); 50 MB samples automatically use at least seven connections
+- Configurable rated service speed (default **250 Mbps**) and tolerance (default **±15%**; green band **212.5–287.5 Mbps**)
 - Test window **08:15–18:00** (local), every *n* seconds
 - Author: **peterdgreenway**
 
