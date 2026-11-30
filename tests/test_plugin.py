@@ -186,6 +186,20 @@ def test_scheduled_second_test_starts_after_interval():
     assert p._test_running
     assert p._test_result is None
 
+def test_worker_waits_two_seconds_before_measurement():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    result = mod.PluginResult(available=True, data={"window_status": "ACTIVE"})
+    with patch.object(mod.time, "sleep") as sleep, patch.object(
+        p, "_perform_test", return_value=result
+    ) as perform:
+        p._run_test_worker()
+
+    sleep.assert_called_once_with(2)
+    perform.assert_called_once_with()
+    assert p._test_result is result
+    assert not p._test_running
+
+
 def test_default_payload_validation():
     p = mod.GigaclearNetworkSpeedPlugin({})
     assert p.validate_config({
