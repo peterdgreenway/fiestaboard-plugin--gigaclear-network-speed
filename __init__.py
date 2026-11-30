@@ -314,8 +314,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if run_id != self._active_run_id or not self._test_running:
                 return
             row1 = _pad("GIGACLEAR SPEED")
-            row2 = f"{RED} DOWN  FAILED"
-            row3 = f"{RED} UP    FAILED"
+            row2 = f"{RED} DOWN  FAILED  "
+            row3 = f"{RED} UP    FAILED  "
             self._test_result = PluginResult(available=True, data={
                 "note_row1": row1, "note_row2": row2, "note_row3": row3,
                 "note_block": f"{row1}\\n{row2}\\n{row3}",
