@@ -1,7 +1,8 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.4.1",
+  "version": "1.4.2",
+  "live_data": true,
   "description": "Gigaclear line speed in Mbps using repeated Cloudflare transfers and median throughput. Vestaboard Note 15×3.",
   "author": "peterdgreenway",
   "icon": "activity",
@@ -87,7 +88,7 @@
       "parallel_connections": {
         "type": "integer",
         "title": "Parallel connections",
-        "description": "Concurrent HTTP connections used per sample to measure aggregate line throughput. Default 4.",
+        "description": "Minimum concurrent HTTP connections per sample; increased automatically when needed to keep requests below 8 MB. Default 4.",
         "default": 4,
         "minimum": 1,
         "maximum": 8

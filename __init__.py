@@ -6,6 +6,7 @@ import logging
 import re
 import socket
 import statistics
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 import urllib.error
@@ -265,6 +266,101 @@ def _format_note(
 class GigaclearNetworkSpeedPlugin(PluginBase):
     """Measure download/upload throughput (Mbps) with configurable payload size."""
 
+    def __init__(self, manifest: Dict[str, Any]):
+        super().__init__(manifest)
+        self._test_lock = threading.Lock()
+        self._test_running = False
+        self._test_result: PluginResult | None = None
+        self._last_test_finished = 0.0
+        self._force_run_pending = False
+
+    def _testing_result(self) -> PluginResult:
+        """A valid three-row Note payload shown while the background test runs."""
+        row1 = _pad("GIGACLEAR SPEED")
+        row2 = _pad("TESTING IN")
+        row3 = _pad("PROGRESS ...")
+        return PluginResult(
+            available=True,
+            data={
+                "note_row1": row1,
+                "note_row2": row2,
+                "note_row3": row3,
+                "note_block": f"{row1}\n{row2}\n{row3}",
+                "quality": "TESTING",
+                "summary": "Gigaclear speed test in progress",
+                "isp_label": "Gigaclear",
+                "test_server": "Cloudflare",
+                "window_status": "TESTING",
+                "in_test_window": "YES",
+                "run_test_now": "YES" if self.config.get("run_test_now") else "NO",
+            },
+        )
+
+    def _run_test_worker(self) -> None:
+        """Run the blocking measurements away from the board render thread."""
+        try:
+            result = self._perform_test()
+        except Exception as exc:
+            logger.exception("Gigaclear background test failed")
+            result = PluginResult(available=False, error=str(exc)[:120])
+        with self._test_lock:
+            self._test_result = result
+            self._last_test_finished = time.monotonic()
+            self._test_running = False
+
+    def fetch_data(self) -> PluginResult:
+        """Return a testing Note immediately, then the completed result on a later render tick."""
+        start_time = str(self.config.get("start_time", "08:15") or "08:15")
+        end_time = str(self.config.get("end_time", "18:00") or "18:00")
+        force_run = bool(self.config.get("run_test_now", False))
+        in_window = _within_test_window(datetime.now().astimezone(), start_time, end_time)
+        if force_run:
+            in_window = True
+
+        with self._test_lock:
+            if self._test_running:
+                return self._testing_result()
+
+            interval = max(300, int(self.config.get("refresh_seconds", 3600) or 3600))
+            due = self._force_run_pending or (
+                in_window
+                and (
+                    self._last_test_finished == 0.0
+                    or time.monotonic() - self._last_test_finished >= interval
+                )
+            )
+
+            if due and in_window:
+                self._test_running = True
+                self._force_run_pending = False
+                self._test_result = None
+                worker = threading.Thread(
+                    target=self._run_test_worker,
+                    name="gigaclear-speed-test",
+                    daemon=True,
+                )
+                worker.start()
+                return self._testing_result()
+
+            if self._test_result is not None:
+                return self._test_result
+
+        if not in_window:
+            if _LAST_RESULT:
+                data = dict(_LAST_RESULT)
+                data["in_test_window"] = "NO"
+                data["window_status"] = "OUTSIDE"
+                data["start_time"] = start_time
+                data["end_time"] = end_time
+                return PluginResult(available=True, data=data)
+            return PluginResult(
+                available=False,
+                error=f"Outside test window {start_time}–{end_time}",
+                data={"in_test_window": "NO", "window_status": "OUTSIDE"},
+            )
+
+        return self._testing_result()
+
     @property
     def plugin_id(self) -> str:
         return "gigaclear_network_speed"
@@ -301,13 +397,18 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         return errors
 
     def on_config_change(self, old_config: Dict[str, Any], new_config: Dict[str, Any]) -> None:
-        """Clear cache on any config save so 'Run test now' takes effect immediately."""
+        """Schedule a fresh run when test settings change; treat Run test now as one-shot."""
+        changed = {key for key in set(old_config) | set(new_config) if old_config.get(key) != new_config.get(key)}
+        if "run_test_now" in changed:
+            self._force_run_pending = bool(new_config.get("run_test_now"))
+        elif changed:
+            self._force_run_pending = True
         try:
             self.clear_cache()
         except Exception:
             pass
 
-    def fetch_data(self) -> PluginResult:
+    def _perform_test(self) -> PluginResult:
         global _LAST_RESULT
         try:
             start_time = str(self.config.get("start_time", "08:15") or "08:15")

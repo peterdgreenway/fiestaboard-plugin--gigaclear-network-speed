@@ -65,6 +65,46 @@ def test_note_rows_max_15_and_integer_speeds_align():
     assert block.splitlines() == [r1, r2, r3]
 
 
+def test_testing_note_has_requested_three_rows():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    result = p._testing_result()
+    assert result.available
+    assert result.data["note_row1"] == "GIGACLEAR SPEED"
+    assert result.data["note_row2"] == "TESTING IN     "
+    assert result.data["note_row3"] == "PROGRESS ...   "
+    assert result.data["note_block"].splitlines() == [
+        "GIGACLEAR SPEED", "TESTING IN    ", "PROGRESS ...  "
+    ]
+    assert all(mod._tile_len(row) == 15 for row in result.data["note_block"].splitlines())
+
+
+def test_fetch_data_returns_testing_note_without_blocking():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p.config = {
+        "start_time": "00:00",
+        "end_time": "23:59",
+        "refresh_seconds": 3600,
+    }
+
+    class DummyThread:
+        def __init__(self, target, **kwargs):
+            self.target = target
+            self.started = False
+
+        def start(self):
+            self.started = True
+
+    with patch.object(mod.threading, "Thread", DummyThread):
+        result = p.fetch_data()
+
+    assert result.available
+    assert result.data["window_status"] == "TESTING"
+    assert result.data["note_row1"] == "GIGACLEAR SPEED"
+    assert result.data["note_row2"] == "TESTING IN     "
+    assert result.data["note_row3"] == "PROGRESS ...   "
+    assert p._test_running
+
+
 def test_default_payload_validation():
     p = mod.GigaclearNetworkSpeedPlugin({})
     assert p.validate_config({
@@ -131,7 +171,7 @@ def test_fetch_mocked():
     ) as download, patch.object(
         mod, "_upload_test", return_value=(100.0, 5_000_000, 0.4)
     ) as upload:
-        r = p.fetch_data()
+        r = p._perform_test()
     assert r.available
     assert r.data["payload_mb"] == "30"
     assert "850" in r.data["download_mbps"]
