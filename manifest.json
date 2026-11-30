@@ -1,7 +1,7 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Gigaclear line speed in Mbps using repeated Cloudflare transfers and median throughput. Vestaboard Note 15×3.",
   "author": "peterdgreenway",
   "icon": "activity",
