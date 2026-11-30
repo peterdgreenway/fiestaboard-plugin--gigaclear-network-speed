@@ -215,17 +215,10 @@ def _repeated_test(
 
 
 def _speed_colour(mbps: float, expected: float = 250.0) -> str:
-    """Colour tile based on throughput relative to a soft baseline."""
-    if mbps <= 0:
-        return RED
-    ratio = mbps / max(expected, 1.0)
-    if ratio >= 0.7:
-        return GREEN
-    if ratio >= 0.35:
-        return YELLOW
-    if ratio >= 0.15:
-        return ORANGE
-    return RED
+    """Green when measured speed is within ±15% of the rated line speed."""
+    lower = expected * 0.85
+    upper = expected * 1.15
+    return GREEN if lower <= mbps <= upper else RED
 
 
 def _fmt_mbps(v: float) -> str:
@@ -246,20 +239,23 @@ def _format_note(
     Vestaboard Note 15×3 layout.
 
     Row 1: GIGACLEAR SPEED
-    Row 2: blue tile + DOWN + right-aligned integer Mbps
-    Row 3: violet tile + UP + right-aligned integer Mbps
+    Row 2: status tile + DOWN + integer Mbps
+    Row 3: status tile + UP + integer Mbps
 
-    The integer values are right-aligned to the same right edge. Ping
-    and payload remain available as plugin variables but are not shown.
+    Each status tile is green when its direction measures 212.5–287.5 Mbps
+    (±15% of the 250 Mbps rated service), and red otherwise. Values are
+    right-aligned to the same column. Ping and payload remain plugin variables.
     """
-    down_value = str(max(0, int(round(down_mbps))))[-5:].rjust(5)
-    up_value = str(max(0, int(round(up_mbps))))[-5:].rjust(5)
+    down_value = str(max(0, int(round(down_mbps))))[-3:].rjust(3)
+    up_value = str(max(0, int(round(up_mbps))))[-3:].rjust(3)
+    down_colour = _speed_colour(down_mbps)
+    up_colour = _speed_colour(up_mbps)
 
     row1 = _pad("GIGACLEAR SPEED")
-    row2 = f"{BLUE} DOWN {down_value}mbs"
-    row3 = f"{VIOLET} UP   {up_value}mbs"
+    row2 = f"{down_colour} DOWN  {down_value}mbps"
+    row3 = f"{up_colour} UP    {up_value}mbps"
 
-    block = f"{row1}\n{row2}\n{row3}"
+    block = f"{row1}\\n{row2}\\n{row3}"
     return block, row1, row2, row3
 
 
@@ -277,8 +273,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
     def _testing_result(self) -> PluginResult:
         """A valid three-row Note payload shown while the background test runs."""
         row1 = _pad("GIGACLEAR SPEED")
-        row2 = _pad("TESTING IN")
-        row3 = _pad("PROGRESS ...")
+        row2 = f"{YELLOW} DOWN  ???mbps"
+        row3 = f"{YELLOW} UP    ???mbps"
         return PluginResult(
             available=True,
             data={
@@ -531,8 +527,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "download_mbps_max": f"{down_max:.2f}",
                 "upload_mbps_min": f"{up_min:.2f}",
                 "upload_mbps_max": f"{up_max:.2f}",
-                "download_colour": BLUE,
-                "upload_colour": VIOLET,
+                "download_colour": _speed_colour(down_mbps),
+                "upload_colour": _speed_colour(up_mbps),
                 "quality": quality,
                 "isp_label": "Gigaclear",
                 "test_server": "Cloudflare",
