@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 import re
 import socket
+import statistics
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 
 from src.plugins.base import PluginBase, PluginResult
 
@@ -155,7 +156,37 @@ def _upload_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, fl
     return _mbps(len(body), elapsed), len(body), elapsed
 
 
-def _speed_colour(mbps: float, expected: float = 100.0) -> str:
+def _repeated_test(
+    test: Callable[[int, int], Tuple[float, int, float]],
+    payload_bytes: int,
+    samples: int,
+    timeout: int,
+) -> Tuple[float, int, float, float, float]:
+    """Run independent transfers and return median Mbps plus totals and range.
+
+    Median throughput resists one-off slow/fast requests. Bytes and elapsed
+    time are totals across all completed samples for transparent diagnostics.
+    """
+    rates: List[float] = []
+    total_bytes = 0
+    total_seconds = 0.0
+    for index in range(samples):
+        rate, transferred, elapsed = test(payload_bytes, timeout=timeout)
+        if transferred <= 0 or elapsed <= 0 or rate <= 0:
+            raise RuntimeError(f"sample {index + 1} returned no measurable transfer")
+        rates.append(rate)
+        total_bytes += transferred
+        total_seconds += elapsed
+    return (
+        float(statistics.median(rates)),
+        total_bytes,
+        total_seconds,
+        min(rates),
+        max(rates),
+    )
+
+
+def _speed_colour(mbps: float, expected: float = 250.0) -> str:
     """Colour tile based on throughput relative to a soft baseline."""
     if mbps <= 0:
         return RED
@@ -216,6 +247,12 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         payload = config.get("payload_mb", 30)
         if not isinstance(payload, (int, float)) or payload < 1 or payload > 500:
             errors.append("payload_mb must be a number between 1 and 500")
+        upload_payload = config.get("upload_payload_mb", 30)
+        if not isinstance(upload_payload, (int, float)) or upload_payload < 1 or upload_payload > 100:
+            errors.append("upload_payload_mb must be a number between 1 and 100")
+        samples = config.get("sample_count", 3)
+        if not isinstance(samples, int) or isinstance(samples, bool) or samples < 2 or samples > 5:
+            errors.append("sample_count must be an integer between 2 and 5")
         refresh = config.get("refresh_seconds", 3600)
         if not isinstance(refresh, int) or refresh < 300:
             errors.append("refresh_seconds must be an integer >= 300 (interval between tests)")
@@ -277,13 +314,14 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
 
             payload_mb = int(self.config.get("payload_mb", 30) or 30)
             payload_mb = max(1, min(500, payload_mb))
-            payload_bytes = payload_mb * 1000 * 1000  # decimal MB for ISP-style figures
+            payload_bytes = payload_mb * 1_000_000  # decimal MB, matching ISP Mbps
             run_download = bool(self.config.get("run_download", True))
             run_upload = bool(self.config.get("run_upload", True))
-            # Upload uses same size by default but can be heavy; allow smaller upload
-            upload_mb = int(self.config.get("upload_payload_mb", min(payload_mb, 10)) or min(payload_mb, 10))
+            upload_mb = int(self.config.get("upload_payload_mb", 30) or 30)
             upload_mb = max(1, min(100, upload_mb))
-            upload_bytes = upload_mb * 1000 * 1000
+            upload_bytes = upload_mb * 1_000_000
+            sample_count = int(self.config.get("sample_count", 3) or 3)
+            sample_count = max(2, min(5, sample_count))
             timeout = int(self.config.get("timeout_seconds", 120) or 120)
             timeout = max(30, min(600, timeout))
 
@@ -292,9 +330,13 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             down_mbps = 0.0
             down_bytes = 0
             down_secs = 0.0
+            down_min = 0.0
+            down_max = 0.0
             if run_download:
                 try:
-                    down_mbps, down_bytes, down_secs = _download_test(payload_bytes, timeout=timeout)
+                    down_mbps, down_bytes, down_secs, down_min, down_max = _repeated_test(
+                        _download_test, payload_bytes, sample_count, timeout
+                    )
                 except Exception as e:
                     logger.warning("download test failed: %s", e)
                     return PluginResult(available=False, error=f"Download test failed: {e}"[:120])
@@ -302,9 +344,13 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             up_mbps = 0.0
             up_bytes = 0
             up_secs = 0.0
+            up_min = 0.0
+            up_max = 0.0
             if run_upload:
                 try:
-                    up_mbps, up_bytes, up_secs = _upload_test(upload_bytes, timeout=timeout)
+                    up_mbps, up_bytes, up_secs, up_min, up_max = _repeated_test(
+                        _upload_test, upload_bytes, sample_count, timeout
+                    )
                 except Exception as e:
                     logger.warning("upload test failed: %s", e)
                     # Keep download results if upload fails
@@ -338,6 +384,11 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "upload_bytes": str(up_bytes),
                 "download_seconds": f"{down_secs:.2f}",
                 "upload_seconds": f"{up_secs:.2f}",
+                "sample_count": str(sample_count),
+                "download_mbps_min": f"{down_min:.2f}",
+                "download_mbps_max": f"{down_max:.2f}",
+                "upload_mbps_min": f"{up_min:.2f}",
+                "upload_mbps_max": f"{up_max:.2f}",
                 "download_colour": BLUE,
                 "upload_colour": VIOLET,
                 "quality": quality,
