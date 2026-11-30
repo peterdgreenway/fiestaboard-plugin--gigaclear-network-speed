@@ -190,8 +190,8 @@ def _format_note(
     Row 2: blue tile + DOWN + right-aligned integer Mbps
     Row 3: violet tile + UP + right-aligned integer Mbps
 
-    The numeric fields share the same start column. Ping and payload
-    remain available as plugin variables but are not shown on the Note.
+    The integer values are right-aligned to the same right edge. Ping
+    and payload remain available as plugin variables but are not shown.
     """
     down_value = str(max(0, int(round(down_mbps))))[-5:].rjust(5)
     up_value = str(max(0, int(round(up_mbps))))[-5:].rjust(5)
@@ -200,7 +200,7 @@ def _format_note(
     row2 = f"{BLUE} DOWN {down_value}mbs"
     row3 = f"{VIOLET} UP   {up_value}mbs"
 
-    block = f"{row1}\\n{row2}\\n{row3}"
+    block = f"{row1}\n{row2}\n{row3}"
     return block, row1, row2, row3
 
 
