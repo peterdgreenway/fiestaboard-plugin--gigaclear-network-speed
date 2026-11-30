@@ -7,6 +7,7 @@ import re
 import socket
 import statistics
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -108,14 +109,9 @@ def _measure_latency(host: str = LATENCY_HOST, port: int = LATENCY_PORT, samples
     return avg, jitter
 
 
-def _download_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, float]:
-    """
-    Download payload_bytes from Cloudflare speed endpoint.
-    Returns (mbps, bytes_read, elapsed_seconds).
-    """
+def _download_single_test(payload_bytes: int, timeout: int) -> Tuple[int, float]:
     url = f"{CF_DOWN}?bytes={payload_bytes}"
     req = urllib.request.Request(url, headers={"User-Agent": PLUGIN_UA})
-    t0 = time.perf_counter()
     total = 0
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         while True:
@@ -123,23 +119,13 @@ def _download_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, 
             if not chunk:
                 break
             total += len(chunk)
-    elapsed = time.perf_counter() - t0
-    return _mbps(total, elapsed), total, elapsed
+    return total, 0.0
 
 
-def _upload_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, float]:
-    """
-    Upload payload_bytes to Cloudflare speed endpoint.
-    Returns (mbps, bytes_sent, elapsed_seconds).
-    """
-    # Cap upload body to avoid excessive memory; stream in chunks via BytesIO-like
+def _upload_single_test(payload_bytes: int, timeout: int) -> Tuple[int, float]:
     size = max(1, payload_bytes)
-    # Use a memory-efficient generator-backed body
-    data = b"0" * min(size, 1024 * 1024)  # 1 MiB pattern
-    repeats = size // len(data)
-    remainder = size % len(data)
-    body = data * repeats + data[:remainder]
-
+    data = b"0" * min(size, 1024 * 1024)
+    body = data * (size // len(data)) + data[: size % len(data)]
     req = urllib.request.Request(
         CF_UP,
         data=body,
@@ -149,18 +135,46 @@ def _upload_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, fl
             "Content-Type": "application/octet-stream",
         },
     )
-    t0 = time.perf_counter()
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         resp.read()
-    elapsed = time.perf_counter() - t0
-    return _mbps(len(body), elapsed), len(body), elapsed
+    return len(body), 0.0
+
+
+def _parallel_transfer(
+    single_test: Callable[[int, int], Tuple[int, float]],
+    payload_bytes: int,
+    timeout: int,
+    connections: int = 4,
+) -> Tuple[float, int, float]:
+    """Measure aggregate throughput across concurrent TCP/HTTP connections."""
+    connections = max(1, min(8, connections, payload_bytes))
+    sizes = [payload_bytes // connections] * connections
+    for i in range(payload_bytes % connections):
+        sizes[i] += 1
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=connections) as pool:
+        results = list(pool.map(lambda size: single_test(size, timeout), sizes))
+    elapsed = time.perf_counter() - started
+    total = sum(transferred for transferred, _ in results)
+    return _mbps(total, elapsed), total, elapsed
+
+
+def _download_test(payload_bytes: int, timeout: int = 120, connections: int = 4) -> Tuple[float, int, float]:
+    """Download one total payload over several parallel connections."""
+    return _parallel_transfer(_download_single_test, payload_bytes, timeout, connections)
+
+
+def _upload_test(payload_bytes: int, timeout: int = 120, connections: int = 4) -> Tuple[float, int, float]:
+    """Upload one total payload over several parallel connections."""
+    return _parallel_transfer(_upload_single_test, payload_bytes, timeout, connections)
 
 
 def _repeated_test(
-    test: Callable[[int, int], Tuple[float, int, float]],
+    test: Callable[[int, int, int], Tuple[float, int, float]],
     payload_bytes: int,
     samples: int,
     timeout: int,
+    connections: int,
 ) -> Tuple[float, int, float, float, float]:
     """Run independent transfers and return median Mbps plus totals and range.
 
@@ -171,7 +185,7 @@ def _repeated_test(
     total_bytes = 0
     total_seconds = 0.0
     for index in range(samples):
-        rate, transferred, elapsed = test(payload_bytes, timeout=timeout)
+        rate, transferred, elapsed = test(payload_bytes, timeout=timeout, connections=connections)
         if transferred <= 0 or elapsed <= 0 or rate <= 0:
             raise RuntimeError(f"sample {index + 1} returned no measurable transfer")
         rates.append(rate)
@@ -253,6 +267,9 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         samples = config.get("sample_count", 3)
         if not isinstance(samples, int) or isinstance(samples, bool) or samples < 2 or samples > 5:
             errors.append("sample_count must be an integer between 2 and 5")
+        connections = config.get("parallel_connections", 4)
+        if not isinstance(connections, int) or isinstance(connections, bool) or connections < 1 or connections > 8:
+            errors.append("parallel_connections must be an integer between 1 and 8")
         refresh = config.get("refresh_seconds", 3600)
         if not isinstance(refresh, int) or refresh < 300:
             errors.append("refresh_seconds must be an integer >= 300 (interval between tests)")
@@ -322,6 +339,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             upload_bytes = upload_mb * 1_000_000
             sample_count = int(self.config.get("sample_count", 3) or 3)
             sample_count = max(2, min(5, sample_count))
+            parallel_connections = int(self.config.get("parallel_connections", 4) or 4)
+            parallel_connections = max(1, min(8, parallel_connections))
             timeout = int(self.config.get("timeout_seconds", 120) or 120)
             timeout = max(30, min(600, timeout))
 
@@ -335,7 +354,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if run_download:
                 try:
                     down_mbps, down_bytes, down_secs, down_min, down_max = _repeated_test(
-                        _download_test, payload_bytes, sample_count, timeout
+                        _download_test, payload_bytes, sample_count, timeout, parallel_connections
                     )
                 except Exception as e:
                     logger.warning("download test failed: %s", e)
@@ -349,7 +368,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if run_upload:
                 try:
                     up_mbps, up_bytes, up_secs, up_min, up_max = _repeated_test(
-                        _upload_test, upload_bytes, sample_count, timeout
+                        _upload_test, upload_bytes, sample_count, timeout, parallel_connections
                     )
                 except Exception as e:
                     logger.warning("upload test failed: %s", e)
@@ -385,6 +404,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "download_seconds": f"{down_secs:.2f}",
                 "upload_seconds": f"{up_secs:.2f}",
                 "sample_count": str(sample_count),
+                "parallel_connections": str(parallel_connections),
                 "download_mbps_min": f"{down_min:.2f}",
                 "download_mbps_max": f"{down_max:.2f}",
                 "upload_mbps_min": f"{up_min:.2f}",
