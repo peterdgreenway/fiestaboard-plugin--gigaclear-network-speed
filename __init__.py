@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 import re
 import socket
+import statistics
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 
 from src.plugins.base import PluginBase, PluginResult
 
@@ -107,14 +109,9 @@ def _measure_latency(host: str = LATENCY_HOST, port: int = LATENCY_PORT, samples
     return avg, jitter
 
 
-def _download_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, float]:
-    """
-    Download payload_bytes from Cloudflare speed endpoint.
-    Returns (mbps, bytes_read, elapsed_seconds).
-    """
+def _download_single_test(payload_bytes: int, timeout: int) -> Tuple[int, float]:
     url = f"{CF_DOWN}?bytes={payload_bytes}"
     req = urllib.request.Request(url, headers={"User-Agent": PLUGIN_UA})
-    t0 = time.perf_counter()
     total = 0
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         while True:
@@ -122,23 +119,13 @@ def _download_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, 
             if not chunk:
                 break
             total += len(chunk)
-    elapsed = time.perf_counter() - t0
-    return _mbps(total, elapsed), total, elapsed
+    return total, 0.0
 
 
-def _upload_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, float]:
-    """
-    Upload payload_bytes to Cloudflare speed endpoint.
-    Returns (mbps, bytes_sent, elapsed_seconds).
-    """
-    # Cap upload body to avoid excessive memory; stream in chunks via BytesIO-like
+def _upload_single_test(payload_bytes: int, timeout: int) -> Tuple[int, float]:
     size = max(1, payload_bytes)
-    # Use a memory-efficient generator-backed body
-    data = b"0" * min(size, 1024 * 1024)  # 1 MiB pattern
-    repeats = size // len(data)
-    remainder = size % len(data)
-    body = data * repeats + data[:remainder]
-
+    data = b"0" * min(size, 1024 * 1024)
+    body = data * (size // len(data)) + data[: size % len(data)]
     req = urllib.request.Request(
         CF_UP,
         data=body,
@@ -148,14 +135,72 @@ def _upload_test(payload_bytes: int, timeout: int = 120) -> Tuple[float, int, fl
             "Content-Type": "application/octet-stream",
         },
     )
-    t0 = time.perf_counter()
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         resp.read()
-    elapsed = time.perf_counter() - t0
-    return _mbps(len(body), elapsed), len(body), elapsed
+    return len(body), 0.0
 
 
-def _speed_colour(mbps: float, expected: float = 100.0) -> str:
+def _parallel_transfer(
+    single_test: Callable[[int, int], Tuple[int, float]],
+    payload_bytes: int,
+    timeout: int,
+    connections: int = 4,
+) -> Tuple[float, int, float]:
+    """Measure aggregate throughput across concurrent TCP/HTTP connections."""
+    connections = max(1, min(8, connections, payload_bytes))
+    sizes = [payload_bytes // connections] * connections
+    for i in range(payload_bytes % connections):
+        sizes[i] += 1
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=connections) as pool:
+        results = list(pool.map(lambda size: single_test(size, timeout), sizes))
+    elapsed = time.perf_counter() - started
+    total = sum(transferred for transferred, _ in results)
+    return _mbps(total, elapsed), total, elapsed
+
+
+def _download_test(payload_bytes: int, timeout: int = 120, connections: int = 4) -> Tuple[float, int, float]:
+    """Download one total payload over several parallel connections."""
+    return _parallel_transfer(_download_single_test, payload_bytes, timeout, connections)
+
+
+def _upload_test(payload_bytes: int, timeout: int = 120, connections: int = 4) -> Tuple[float, int, float]:
+    """Upload one total payload over several parallel connections."""
+    return _parallel_transfer(_upload_single_test, payload_bytes, timeout, connections)
+
+
+def _repeated_test(
+    test: Callable[[int, int, int], Tuple[float, int, float]],
+    payload_bytes: int,
+    samples: int,
+    timeout: int,
+    connections: int,
+) -> Tuple[float, int, float, float, float]:
+    """Run independent transfers and return median Mbps plus totals and range.
+
+    Median throughput resists one-off slow/fast requests. Bytes and elapsed
+    time are totals across all completed samples for transparent diagnostics.
+    """
+    rates: List[float] = []
+    total_bytes = 0
+    total_seconds = 0.0
+    for index in range(samples):
+        rate, transferred, elapsed = test(payload_bytes, timeout=timeout, connections=connections)
+        if transferred <= 0 or elapsed <= 0 or rate <= 0:
+            raise RuntimeError(f"sample {index + 1} returned no measurable transfer")
+        rates.append(rate)
+        total_bytes += transferred
+        total_seconds += elapsed
+    return (
+        float(statistics.median(rates)),
+        total_bytes,
+        total_seconds,
+        min(rates),
+        max(rates),
+    )
+
+
+def _speed_colour(mbps: float, expected: float = 250.0) -> str:
     """Colour tile based on throughput relative to a soft baseline."""
     if mbps <= 0:
         return RED
@@ -213,9 +258,18 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
 
     def validate_config(self, config: Dict[str, Any]) -> List[str]:
         errors: List[str] = []
-        payload = config.get("payload_mb", 30)
+        payload = config.get("payload_mb", 50)
         if not isinstance(payload, (int, float)) or payload < 1 or payload > 500:
             errors.append("payload_mb must be a number between 1 and 500")
+        upload_payload = config.get("upload_payload_mb", 50)
+        if not isinstance(upload_payload, (int, float)) or upload_payload < 1 or upload_payload > 100:
+            errors.append("upload_payload_mb must be a number between 1 and 100")
+        samples = config.get("sample_count", 3)
+        if not isinstance(samples, int) or isinstance(samples, bool) or samples < 2 or samples > 5:
+            errors.append("sample_count must be an integer between 2 and 5")
+        connections = config.get("parallel_connections", 4)
+        if not isinstance(connections, int) or isinstance(connections, bool) or connections < 1 or connections > 8:
+            errors.append("parallel_connections must be an integer between 1 and 8")
         refresh = config.get("refresh_seconds", 3600)
         if not isinstance(refresh, int) or refresh < 300:
             errors.append("refresh_seconds must be an integer >= 300 (interval between tests)")
@@ -275,15 +329,18 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                     },
                 )
 
-            payload_mb = int(self.config.get("payload_mb", 30) or 30)
+            payload_mb = int(self.config.get("payload_mb", 50) or 30)
             payload_mb = max(1, min(500, payload_mb))
-            payload_bytes = payload_mb * 1000 * 1000  # decimal MB for ISP-style figures
+            payload_bytes = payload_mb * 1_000_000  # decimal MB, matching ISP Mbps
             run_download = bool(self.config.get("run_download", True))
             run_upload = bool(self.config.get("run_upload", True))
-            # Upload uses same size by default but can be heavy; allow smaller upload
-            upload_mb = int(self.config.get("upload_payload_mb", min(payload_mb, 10)) or min(payload_mb, 10))
+            upload_mb = int(self.config.get("upload_payload_mb", 50) or 30)
             upload_mb = max(1, min(100, upload_mb))
-            upload_bytes = upload_mb * 1000 * 1000
+            upload_bytes = upload_mb * 1_000_000
+            sample_count = int(self.config.get("sample_count", 3) or 3)
+            sample_count = max(2, min(5, sample_count))
+            parallel_connections = int(self.config.get("parallel_connections", 4) or 4)
+            parallel_connections = max(1, min(8, parallel_connections))
             timeout = int(self.config.get("timeout_seconds", 120) or 120)
             timeout = max(30, min(600, timeout))
 
@@ -292,9 +349,13 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             down_mbps = 0.0
             down_bytes = 0
             down_secs = 0.0
+            down_min = 0.0
+            down_max = 0.0
             if run_download:
                 try:
-                    down_mbps, down_bytes, down_secs = _download_test(payload_bytes, timeout=timeout)
+                    down_mbps, down_bytes, down_secs, down_min, down_max = _repeated_test(
+                        _download_test, payload_bytes, sample_count, timeout, parallel_connections
+                    )
                 except Exception as e:
                     logger.warning("download test failed: %s", e)
                     return PluginResult(available=False, error=f"Download test failed: {e}"[:120])
@@ -302,9 +363,13 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             up_mbps = 0.0
             up_bytes = 0
             up_secs = 0.0
+            up_min = 0.0
+            up_max = 0.0
             if run_upload:
                 try:
-                    up_mbps, up_bytes, up_secs = _upload_test(upload_bytes, timeout=timeout)
+                    up_mbps, up_bytes, up_secs, up_min, up_max = _repeated_test(
+                        _upload_test, upload_bytes, sample_count, timeout, parallel_connections
+                    )
                 except Exception as e:
                     logger.warning("upload test failed: %s", e)
                     # Keep download results if upload fails
@@ -338,6 +403,12 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "upload_bytes": str(up_bytes),
                 "download_seconds": f"{down_secs:.2f}",
                 "upload_seconds": f"{up_secs:.2f}",
+                "sample_count": str(sample_count),
+                "parallel_connections": str(parallel_connections),
+                "download_mbps_min": f"{down_min:.2f}",
+                "download_mbps_max": f"{down_max:.2f}",
+                "upload_mbps_min": f"{up_min:.2f}",
+                "upload_mbps_max": f"{up_max:.2f}",
                 "download_colour": BLUE,
                 "upload_colour": VIOLET,
                 "quality": quality,
