@@ -49,20 +49,30 @@ def test_mbps_math():
 
 
 def test_note_rows_max_15_and_integer_speeds_align():
-    block, r1, r2, r3 = mod._format_note(297.4, 16.2, 12.0, 30)
+    block, r1, r2, r3 = mod._format_note(250.0, 250.0, 12.0, 50)
     assert mod._tile_len(r1) == 15
     assert mod._tile_len(r2) == 15
     assert mod._tile_len(r3) == 15
     assert r1 == "GIGACLEAR SPEED"
-    assert r2.startswith("{67} DOWN")
-    assert r3.startswith("{68} UP")
-    # Right edges of the integer values (and the unit suffix) align.
-    assert r2.index("mbs") == r3.index("mbs")
-    assert r2.rstrip().endswith("297mbs")
-    assert r3.rstrip().endswith("16mbs")
-    assert "297mbs" in r2
-    assert "   16mbs" in r3
+    assert r2 == "{66} DOWN  250mbps"
+    assert r3 == "{66} UP    250mbps"
+    assert r2.index("mbps") == r3.index("mbps")
     assert block.splitlines() == [r1, r2, r3]
+
+
+def test_speed_colour_uses_inclusive_plus_minus_15_percent_band():
+    assert mod._speed_colour(212.5) == mod.GREEN
+    assert mod._speed_colour(287.5) == mod.GREEN
+    assert mod._speed_colour(212.49) == mod.RED
+    assert mod._speed_colour(287.51) == mod.RED
+    assert mod._speed_colour(250.0) == mod.GREEN
+    assert mod._speed_colour(0.0) == mod.RED
+
+
+def test_download_and_upload_tiles_are_assessed_independently():
+    _, _, row2, row3 = mod._format_note(250.0, 200.0, 10.0, 50)
+    assert row2 == "{66} DOWN  250mbps"
+    assert row3 == "{63} UP    200mbps"
 
 
 def test_testing_note_has_requested_three_rows():
@@ -70,10 +80,10 @@ def test_testing_note_has_requested_three_rows():
     result = p._testing_result()
     assert result.available
     assert result.data["note_row1"] == "GIGACLEAR SPEED"
-    assert result.data["note_row2"] == "TESTING IN     "
-    assert result.data["note_row3"] == "PROGRESS ...   "
+    assert result.data["note_row2"] == "{65} DOWN  ???mbps"
+    assert result.data["note_row3"] == "{65} UP    ???mbps"
     assert result.data["note_block"].splitlines() == [
-        "GIGACLEAR SPEED", "TESTING IN    ", "PROGRESS ...  "
+        "GIGACLEAR SPEED", "{65} DOWN  ???mbps", "{65} UP    ???mbps"
     ]
     assert all(mod._tile_len(row) == 15 for row in result.data["note_block"].splitlines())
 
@@ -100,8 +110,8 @@ def test_fetch_data_returns_testing_note_without_blocking():
     assert result.available
     assert result.data["window_status"] == "TESTING"
     assert result.data["note_row1"] == "GIGACLEAR SPEED"
-    assert result.data["note_row2"] == "TESTING IN     "
-    assert result.data["note_row3"] == "PROGRESS ...   "
+    assert result.data["note_row2"] == "{65} DOWN  ???mbps"
+    assert result.data["note_row3"] == "{65} UP    ???mbps"
     assert p._test_running
 
 
