@@ -258,10 +258,10 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
 
     def validate_config(self, config: Dict[str, Any]) -> List[str]:
         errors: List[str] = []
-        payload = config.get("payload_mb", 30)
+        payload = config.get("payload_mb", 50)
         if not isinstance(payload, (int, float)) or payload < 1 or payload > 500:
             errors.append("payload_mb must be a number between 1 and 500")
-        upload_payload = config.get("upload_payload_mb", 30)
+        upload_payload = config.get("upload_payload_mb", 50)
         if not isinstance(upload_payload, (int, float)) or upload_payload < 1 or upload_payload > 100:
             errors.append("upload_payload_mb must be a number between 1 and 100")
         samples = config.get("sample_count", 3)
@@ -329,12 +329,12 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                     },
                 )
 
-            payload_mb = int(self.config.get("payload_mb", 30) or 30)
+            payload_mb = int(self.config.get("payload_mb", 50) or 30)
             payload_mb = max(1, min(500, payload_mb))
             payload_bytes = payload_mb * 1_000_000  # decimal MB, matching ISP Mbps
             run_download = bool(self.config.get("run_download", True))
             run_upload = bool(self.config.get("run_upload", True))
-            upload_mb = int(self.config.get("upload_payload_mb", 30) or 30)
+            upload_mb = int(self.config.get("upload_payload_mb", 50) or 30)
             upload_mb = max(1, min(100, upload_mb))
             upload_bytes = upload_mb * 1_000_000
             sample_count = int(self.config.get("sample_count", 3) or 3)
