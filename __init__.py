@@ -219,10 +219,13 @@ def _repeated_test(
     )
 
 
-def _speed_colour(mbps: float, expected: float = 250.0) -> str:
-    """Green when measured speed is within ±15% of the rated line speed."""
-    lower = expected * 0.85
-    upper = expected * 1.15
+def _speed_colour(
+    mbps: float, expected: float = 250.0, tolerance_percent: float = 15.0
+) -> str:
+    """Green when measured speed is within the configured tolerance of target."""
+    tolerance = tolerance_percent / 100.0
+    lower = expected * (1.0 - tolerance)
+    upper = expected * (1.0 + tolerance)
     return GREEN if lower <= mbps <= upper else RED
 
 
@@ -239,6 +242,8 @@ def _format_note(
     up_mbps: float,
     ping_ms: float,
     payload_mb: int,
+    expected_speed_mbps: float = 250.0,
+    tolerance_percent: float = 15.0,
 ) -> Tuple[str, str, str, str]:
     """
     Vestaboard Note 15×3 layout.
@@ -247,14 +252,13 @@ def _format_note(
     Row 2: status tile + DOWN + integer Mbps
     Row 3: status tile + UP + integer Mbps
 
-    Each status tile is green when its direction measures 212.5–287.5 Mbps
-    (±15% of the 250 Mbps rated service), and red otherwise. Values are
-    right-aligned to the same column. Ping and payload remain plugin variables.
+    Each status tile is assessed against the configured rated service speed
+    and percentage tolerance. Values are right-aligned to the same column.
     """
     down_value = str(max(0, int(round(down_mbps))))[-3:].rjust(3)
     up_value = str(max(0, int(round(up_mbps))))[-3:].rjust(3)
-    down_colour = _speed_colour(down_mbps)
-    up_colour = _speed_colour(up_mbps)
+    down_colour = _speed_colour(down_mbps, expected_speed_mbps, tolerance_percent)
+    up_colour = _speed_colour(up_mbps, expected_speed_mbps, tolerance_percent)
 
     row1 = _pad("GIGACLEAR SPEED")
     row2 = f"{down_colour} DOWN  {down_value}mbps"
@@ -393,6 +397,14 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         connections = config.get("parallel_connections", 4)
         if not isinstance(connections, int) or isinstance(connections, bool) or connections < 1 or connections > 8:
             errors.append("parallel_connections must be an integer between 1 and 8")
+        expected_speed = config.get("expected_speed_mbps", 250)
+        if (not isinstance(expected_speed, (int, float)) or isinstance(expected_speed, bool)
+                or not 1 <= expected_speed <= 10000):
+            errors.append("expected_speed_mbps must be a number between 1 and 10000")
+        tolerance = config.get("tolerance_percent", 15)
+        if (not isinstance(tolerance, (int, float)) or isinstance(tolerance, bool)
+                or not 0 <= tolerance <= 100):
+            errors.append("tolerance_percent must be a number between 0 and 100")
         refresh = config.get("refresh_seconds", 3600)
         if not isinstance(refresh, int) or refresh < 300:
             errors.append("refresh_seconds must be an integer >= 300 (interval between tests)")
@@ -480,6 +492,11 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             timeout = int(self.config.get("timeout_seconds", 120) or 120)
             timeout = max(30, min(600, timeout))
 
+            expected_speed_mbps = float(self.config.get("expected_speed_mbps", 250))
+            tolerance_percent = float(self.config.get("tolerance_percent", 15))
+            acceptable_min_mbps = expected_speed_mbps * (1.0 - tolerance_percent / 100.0)
+            acceptable_max_mbps = expected_speed_mbps * (1.0 + tolerance_percent / 100.0)
+
             ping_ms, jitter_ms = _measure_latency()
 
             down_mbps = 0.0
@@ -511,7 +528,10 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                     # Keep download results if upload fails
                     up_mbps = 0.0
 
-            block, r1, r2, r3 = _format_note(down_mbps, up_mbps, ping_ms, payload_mb)
+            block, r1, r2, r3 = _format_note(
+                down_mbps, up_mbps, ping_ms, payload_mb,
+                expected_speed_mbps, tolerance_percent,
+            )
 
             # Quality label
             if down_mbps >= 500:
@@ -545,8 +565,12 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "download_mbps_max": f"{down_max:.2f}",
                 "upload_mbps_min": f"{up_min:.2f}",
                 "upload_mbps_max": f"{up_max:.2f}",
-                "download_colour": _speed_colour(down_mbps),
-                "upload_colour": _speed_colour(up_mbps),
+                "download_colour": _speed_colour(down_mbps, expected_speed_mbps, tolerance_percent),
+                "upload_colour": _speed_colour(up_mbps, expected_speed_mbps, tolerance_percent),
+                "expected_speed_mbps": str(expected_speed_mbps),
+                "tolerance_percent": str(tolerance_percent),
+                "acceptable_min_mbps": f"{acceptable_min_mbps:.2f}",
+                "acceptable_max_mbps": f"{acceptable_max_mbps:.2f}",
                 "quality": quality,
                 "isp_label": "Gigaclear",
                 "test_server": "Cloudflare",
