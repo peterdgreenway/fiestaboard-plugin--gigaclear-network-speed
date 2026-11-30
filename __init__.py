@@ -272,6 +272,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         self._test_running = False
         self._test_result: PluginResult | None = None
         self._last_test_started = 0.0
+        self._last_test_finished = 0.0
         self._force_run_pending = False
 
     def _testing_result(self) -> PluginResult:
@@ -305,6 +306,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             result = PluginResult(available=False, error=str(exc)[:120])
         with self._test_lock:
             self._test_result = result
+            self._last_test_finished = time.monotonic()
             self._test_running = False
 
     def fetch_data(self) -> PluginResult:
@@ -324,8 +326,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             due = self._force_run_pending or (
                 in_window
                 and (
-                    self._last_test_started == 0.0
-                    or time.monotonic() - self._last_test_started >= interval
+                    self._last_test_finished == 0.0
+                    or time.monotonic() - self._last_test_finished >= interval
                 )
             )
 
