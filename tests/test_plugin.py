@@ -199,6 +199,9 @@ def test_scheduled_second_test_starts_after_interval():
 def test_worker_waits_two_seconds_before_measurement():
     p = mod.GigaclearNetworkSpeedPlugin({})
     result = mod.PluginResult(available=True, data={"window_status": "ACTIVE"})
+    p._active_run_id = 1
+    p._test_running = True
+    p._worker_active = True
     with patch.object(mod.time, "sleep") as sleep, patch.object(
         p, "_perform_test", return_value=result
     ) as perform:
@@ -222,8 +225,8 @@ def test_timeout_publishes_failure_instead_of_permanent_testing_state():
     assert p._worker_active
     assert p._test_result.data["quality"] == "TIMEOUT"
     assert p._test_result.data["window_status"] == "TIMEOUT"
-    assert p._test_result.data["note_row2"] == "{63} DOWN  FAILED"
-    assert p._test_result.data["note_row3"] == "{63} UP    FAILED"
+    assert p._test_result.data["note_row2"] == "{63} DOWN  FAILED  "
+    assert p._test_result.data["note_row3"] == "{63} UP    FAILED  "
 
 
 def test_stale_worker_cannot_overwrite_timeout_result():
