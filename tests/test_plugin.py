@@ -71,6 +71,7 @@ def test_default_payload_validation():
         "payload_mb": 30,
         "upload_payload_mb": 30,
         "sample_count": 3,
+        "parallel_connections": 4,
         "refresh_seconds": 3600,
     }) == []
     assert p.validate_config({"payload_mb": 0, "refresh_seconds": 3600})
@@ -81,10 +82,10 @@ def test_default_payload_validation():
 def test_repeated_test_uses_median_and_totals():
     rates = iter([(100.0, 1_000_000, 0.1), (300.0, 1_000_000, 0.1), (200.0, 1_000_000, 0.1)])
 
-    def fake_test(payload, timeout):
+    def fake_test(payload, timeout, connections):
         return next(rates)
 
-    result = mod._repeated_test(fake_test, 1_000_000, 3, 30)
+    result = mod._repeated_test(fake_test, 1_000_000, 3, 30, 4)
     assert result == (200.0, 3_000_000, 0.30000000000000004, 100.0, 300.0)
 
 
