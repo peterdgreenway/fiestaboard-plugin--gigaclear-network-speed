@@ -325,15 +325,9 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if self._test_running:
                 return self._testing_result()
 
-            # Keep the yellow state visible for a generous preview refresh window.
-            # Do not return a completed result before checking whether another
-            # scheduled or explicitly requested test is due.
+            # Check for a new run before applying the completed-result display hold,
+            # so an explicit manual request is never delayed by the previous result.
             now = time.monotonic()
-            if self._test_result is not None:
-                elapsed = now - self._test_started_at
-                if elapsed < MIN_TESTING_DISPLAY_SECONDS:
-                    return self._testing_result()
-
             interval = max(300, int(self.config.get("refresh_seconds", 3600) or 3600))
             due = self._force_run_pending or (
                 in_window
@@ -342,6 +336,12 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                     or now - self._last_test_finished >= interval
                 )
             )
+
+            # Keep the yellow state visible for a generous preview refresh window.
+            if self._test_result is not None and not self._force_run_pending:
+                elapsed = now - self._test_started_at
+                if elapsed < MIN_TESTING_DISPLAY_SECONDS:
+                    return self._testing_result()
 
             if due and (in_window or self._force_run_pending):
                 self._test_running = True
