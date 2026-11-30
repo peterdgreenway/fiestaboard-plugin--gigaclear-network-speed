@@ -84,6 +84,14 @@
         "minimum": 2,
         "maximum": 5
       },
+      "parallel_connections": {
+        "type": "integer",
+        "title": "Parallel connections",
+        "description": "Concurrent HTTP connections used per sample to measure aggregate line throughput. Default 4.",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 8
+      },
       "run_download": {
         "type": "boolean",
         "title": "Run download test",
@@ -119,6 +127,7 @@
       "download_seconds",
       "upload_seconds",
       "sample_count",
+      "parallel_connections",
       "download_mbps_min",
       "download_mbps_max",
       "upload_mbps_min",
@@ -157,6 +166,7 @@
     "download_seconds": 8,
     "upload_seconds": 8,
     "sample_count": 2,
+    "parallel_connections": 2,
     "download_mbps_min": 10,
     "download_mbps_max": 10,
     "upload_mbps_min": 10,
