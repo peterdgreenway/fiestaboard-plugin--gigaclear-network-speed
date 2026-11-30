@@ -323,7 +323,7 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
                 "window_status": "TIMEOUT",
                 "error": f"Speed test exceeded {MAX_TEST_DURATION_SECONDS} seconds",
                 "isp_label": "Gigaclear", "test_server": "Cloudflare",
-            }))
+            })
             self._last_test_finished = time.monotonic()
             self._test_running = False
             logger.error("Gigaclear speed test exceeded %s seconds", MAX_TEST_DURATION_SECONDS)
