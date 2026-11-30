@@ -67,8 +67,25 @@ def test_note_rows_max_15_and_integer_speeds_align():
 
 def test_default_payload_validation():
     p = mod.GigaclearNetworkSpeedPlugin({})
-    assert p.validate_config({"payload_mb": 30, "refresh_seconds": 3600}) == []
+    assert p.validate_config({
+        "payload_mb": 30,
+        "upload_payload_mb": 30,
+        "sample_count": 3,
+        "refresh_seconds": 3600,
+    }) == []
     assert p.validate_config({"payload_mb": 0, "refresh_seconds": 3600})
+    assert p.validate_config({"sample_count": 1})
+    assert p.validate_config({"sample_count": 6})
+
+
+def test_repeated_test_uses_median_and_totals():
+    rates = iter([(100.0, 1_000_000, 0.1), (300.0, 1_000_000, 0.1), (200.0, 1_000_000, 0.1)])
+
+    def fake_test(payload, timeout):
+        return next(rates)
+
+    result = mod._repeated_test(fake_test, 1_000_000, 3, 30)
+    assert result == (200.0, 3_000_000, 0.30000000000000004, 100.0, 300.0)
 
 
 def test_fetch_mocked():
@@ -76,16 +93,26 @@ def test_fetch_mocked():
     p.config = {
         "payload_mb": 30,
         "upload_payload_mb": 5,
+        "sample_count": 3,
         "run_download": True,
         "run_upload": True,
         "refresh_seconds": 3600,
     }
     with patch.object(mod, "_measure_latency", return_value=(12.5, 1.2)), patch.object(
         mod, "_download_test", return_value=(850.0, 30_000_000, 0.28)
-    ), patch.object(mod, "_upload_test", return_value=(100.0, 5_000_000, 0.4)):
+    ) as download, patch.object(
+        mod, "_upload_test", return_value=(100.0, 5_000_000, 0.4)
+    ) as upload:
         r = p.fetch_data()
     assert r.available
     assert r.data["payload_mb"] == "30"
     assert "850" in r.data["download_mbps"]
+    assert r.data["download_bytes"] == "90000000"
+    assert r.data["upload_bytes"] == "15000000"
+    assert r.data["sample_count"] == "3"
+    assert r.data["download_mbps_min"] == "850.00"
+    assert r.data["upload_mbps_max"] == "100.00"
+    assert download.call_count == 3
+    assert upload.call_count == 3
     assert r.data["isp_label"] == "Gigaclear"
     assert mod._tile_len(r.data["note_row1"]) <= 15
