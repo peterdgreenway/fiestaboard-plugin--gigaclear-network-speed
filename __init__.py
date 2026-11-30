@@ -25,7 +25,7 @@ MAX_REQUEST_BYTES = 8_000_000
 MAX_PARALLEL_CONNECTIONS = 64
 # Keep the in-progress state visible long enough for a normal board poll/render
 # to publish it, even when the measurements finish between two display ticks.
-MIN_TESTING_DISPLAY_SECONDS = 150
+MIN_TESTING_DISPLAY_SECONDS = 0
 # Give the app preview time to render the yellow testing state before network I/O.
 TEST_STARTUP_DELAY_SECONDS = 2
 PLUGIN_UA = "FiestaBoard-Gigaclear-Speed/1.0 (+https://fiestaboard.app)"
