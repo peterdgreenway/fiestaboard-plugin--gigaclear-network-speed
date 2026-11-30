@@ -1,7 +1,7 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "live_data": true,
   "description": "Gigaclear line speed with 250 Mbps target status tiles in a Vestaboard Note 15×3.",
   "author": "peterdgreenway",
@@ -11,6 +11,20 @@
   "documentation": "docs/SETUP.md",
   "min_refresh_seconds": 300,
   "teaser": "GIGACLEAR SPEED",
+  "demo": {
+    "name": "Gigaclear Speed",
+    "device_type": "note",
+    "template": [
+      "{{gigaclear_network_speed.note_row1}}",
+      "{{gigaclear_network_speed.note_row2}}",
+      "{{gigaclear_network_speed.note_row3}}"
+    ],
+    "line_metadata": [
+      {"alignment": "left", "wrap": false},
+      {"alignment": "left", "wrap": false},
+      {"alignment": "left", "wrap": false}
+    ]
+  },
   "previews": [
     {
       "device_type": "note",
