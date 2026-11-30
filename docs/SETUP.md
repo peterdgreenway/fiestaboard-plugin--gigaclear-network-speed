@@ -64,7 +64,7 @@ The download and upload figures are right-aligned to the same numeric column. Th
 | **Samples per direction** | **3** | Number of independent tests; median speed is displayed |
 | **Parallel connections** | **4** | Concurrent HTTP transfers within each sample |
 
-Larger payloads better reflect sustained line rate; they take longer and use more bandwidth. With the recommended 50 MB × 3 samples in each direction, each complete test transfers approximately 300 MB in total. At an hourly schedule this is roughly 3 GB over a ten-test day. If upgrading from v1.3.0, check the saved **Upload payload (MB)** setting: FiestaBoard may retain the old 10 MB value, so change it to **50 MB** to use the new recommended sample size.
+Larger payloads better reflect sustained line rate; they take longer and use more bandwidth. With the recommended 50 MB × 3 samples in each direction, each complete test transfers approximately 300 MB in total. At an hourly schedule this is roughly 3 GB over a ten-test day. If upgrading from v1.3.0, check both saved payload settings: FiestaBoard may retain the old **30 MB download** and **10 MB upload** values. Change both **Download payload (MB)** and **Upload payload (MB)** to **50 MB** to use the new recommended sample size.
 
 ## Variables
 
