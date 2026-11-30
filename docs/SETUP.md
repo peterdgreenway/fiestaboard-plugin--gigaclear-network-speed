@@ -2,7 +2,7 @@
 
 Measures **download** and **upload** throughput in **Mbps**, plus **ping** and **jitter**, for a Vestaboard **Note** (15×3).
 
-The test uses Cloudflare’s public speed endpoints from the FiestaBoard host (your Gigaclear line if that is the network path). Each sample uses four parallel HTTP connections to better saturate the line, and each direction runs three independent samples and reports the **median** aggregate speed. This reduces the effect of a single unusually slow or fast request and avoids relying on one TCP stream. The minimum and maximum sample speeds are also exposed as diagnostic variables.
+The test uses Cloudflare’s public speed endpoints from the FiestaBoard host (your Gigaclear line if that is the network path). Each sample uses parallel HTTP connections to better saturate the line. The plugin automatically increases the effective connection count when necessary to keep each individual HTTP request at or below **8 MB**. This avoids the HTTP 403 response observed with larger Cloudflare requests. Each direction runs three independent samples and reports the **median** aggregate speed. This reduces the effect of a single unusually slow or fast request and avoids relying on one TCP stream. The minimum and maximum sample speeds are also exposed as diagnostic variables.
 
 ## Run test now
 
@@ -31,7 +31,7 @@ Also set the FiestaBoard page/plugin refresh to the same interval so fetches occ
 2. Set **Download payload (MB)** — default **50 MB per sample**
 3. Set **Upload payload (MB)** — recommended **50 MB per sample** for your symmetric 250 Mbps service
 4. Set **Samples per direction** — default **3** (keep this at 3 for a good balance of consistency and data use)
-5. Set **Parallel connections** — default **4** (concurrent connections within each sample)
+5. Set **Parallel connections** — default **4** (minimum concurrent connections within each sample; the plugin automatically adds connections when required by the 8 MB per-request safety limit)
 6. Optionally adjust timeouts and whether to run up/down
 7. **Save Changes** (re-runs the test)
 
@@ -62,7 +62,7 @@ The download and upload figures are right-aligned to the same numeric column. Th
 | **Download payload (MB)** | **50** | Each independent download sample |
 | **Upload payload (MB)** | **50** | Each independent upload sample |
 | **Samples per direction** | **3** | Number of independent tests; median speed is displayed |
-| **Parallel connections** | **4** | Concurrent HTTP transfers within each sample |
+| **Parallel connections** | **4** | Minimum concurrent HTTP transfers; automatically increased to keep each individual request at or below 8 MB. A 50 MB sample uses at least 7 connections. |
 
 Larger payloads better reflect sustained line rate; they take longer and use more bandwidth. With the recommended 50 MB × 3 samples in each direction, each complete test transfers approximately 300 MB in total. At an hourly schedule this is roughly 3 GB over a ten-test day. If upgrading from v1.3.0, check both saved payload settings: FiestaBoard may retain the old **30 MB download** and **10 MB upload** values. Change both **Download payload (MB)** and **Upload payload (MB)** to **50 MB** to use the new recommended sample size.
 
@@ -78,7 +78,7 @@ Larger payloads better reflect sustained line rate; they take longer and use mor
 | `download_bytes` / `upload_bytes` | Bytes transferred |
 | `download_seconds` / `upload_seconds` | Combined duration across samples |
 | `sample_count` | Number of samples used per direction |
-| `parallel_connections` | Number of concurrent HTTP connections per sample |
+| `parallel_connections` | Effective number of concurrent HTTP connections per sample after automatic size-based scaling |
 | `download_mbps_min` / `download_mbps_max` | Slowest/fastest download sample |
 | `upload_mbps_min` / `upload_mbps_max` | Slowest/fastest upload sample |
 | `quality` | EXCELLENT / GOOD / OK / SLOW / FAIL |
