@@ -63,16 +63,16 @@
       "payload_mb": {
         "type": "integer",
         "title": "Download payload (MB)",
-        "description": "Size of the download test payload in megabytes. Larger values measure sustained throughput more accurately. Default 30.",
-        "default": 30,
+        "description": "Total download size per sample, split across parallel connections. Recommended 50 MB for a 250 Mbps line.",
+        "default": 50,
         "minimum": 1,
         "maximum": 500
       },
       "upload_payload_mb": {
         "type": "integer",
         "title": "Upload payload (MB)",
-        "description": "Size of each upload sample in megabytes. Recommended 30 MB for a 250 Mbps line.",
-        "default": 30,
+        "description": "Total upload size per sample, split across parallel connections. Recommended 50 MB for a 250 Mbps line.",
+        "default": 50,
         "minimum": 1,
         "maximum": 100
       },
