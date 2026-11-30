@@ -42,13 +42,15 @@ No API key required.
 {{gigaclear_network_speed.note_row3}}
 ```
 
-Example:
+Example (the figures are live results; both are rounded to integers):
 
 ```
-{66} D 940 Mbps
-{63} U 110 Mbps
-12ms 30MB
+GIGACLEAR SPEED
+{67} DOWN   297mbs
+{68} UP      16mbs
 ```
+
+The download and upload figures are right-aligned to the same numeric column. The blue tile is fixed to DOWN and the violet tile is fixed to UP. Ping and jitter remain available as plugin variables, although they are no longer shown on the Note.
 
 ## Payload size
 
