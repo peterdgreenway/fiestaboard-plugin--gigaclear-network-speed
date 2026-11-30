@@ -89,6 +89,23 @@ def test_parallel_transfer_splits_payload_without_losing_bytes():
     assert rate > 0
 
 
+def test_50mb_sample_auto_scales_to_safe_request_sizes():
+    sizes = []
+
+    def fake_single(size, timeout):
+        sizes.append(size)
+        return size, 0.0
+
+    rate, transferred, elapsed = mod._parallel_transfer(
+        fake_single, 50_000_000, 30, 4
+    )
+    assert transferred == 50_000_000
+    assert len(sizes) == 7
+    assert max(sizes) <= mod.MAX_REQUEST_BYTES
+    assert elapsed > 0
+    assert rate > 0
+
+
 def test_repeated_test_uses_median_and_totals():
     rates = iter([(100.0, 1_000_000, 0.1), (300.0, 1_000_000, 0.1), (200.0, 1_000_000, 0.1)])
 
