@@ -2,7 +2,7 @@
 
 Measures **download** and **upload** throughput in **Mbps**, plus **ping** and **jitter**, for a Vestaboard **Note** (15×3).
 
-The test uses Cloudflare’s public speed endpoints from the FiestaBoard host (your Gigaclear line if that is the network path).
+The test uses Cloudflare’s public speed endpoints from the FiestaBoard host (your Gigaclear line if that is the network path). Each direction runs three independent transfers and reports the **median** speed, reducing the effect of a single unusually slow or fast request. The minimum and maximum sample speeds are also exposed as diagnostic variables.
 
 ## Run test now
 
@@ -28,8 +28,10 @@ Also set the FiestaBoard page/plugin refresh to the same interval so fetches occ
 ## Enable
 
 1. **Integrations** → **Gigaclear network speed**
-2. Set **Download payload (MB)** — default **30**
-3. Optionally adjust upload payload, timeouts, and whether to run up/down
+2. Set **Download payload (MB)** — default **30 MB per sample**
+3. Set **Upload payload (MB)** — recommended **30 MB per sample** for your symmetric 250 Mbps service
+4. Set **Samples per direction** — default **3** (keep this at 3 for a good balance of consistency and data use)
+5. Optionally adjust timeouts and whether to run up/down
 4. **Save Changes** (re-runs the test)
 
 No API key required.
@@ -56,10 +58,11 @@ The download and upload figures are right-aligned to the same numeric column. Th
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| **Download payload (MB)** | **30** | Bytes downloaded to compute download Mbps |
-| **Upload payload (MB)** | **10** | Bytes uploaded to compute upload Mbps |
+| **Download payload (MB)** | **30** | Each independent download sample |
+| **Upload payload (MB)** | **30** | Each independent upload sample |
+| **Samples per direction** | **3** | Number of independent tests; median speed is displayed |
 
-Larger payloads better reflect sustained line rate; they take longer and use more bandwidth.
+Larger payloads better reflect sustained line rate; they take longer and use more bandwidth. With the recommended 30 MB × 3 samples in each direction, each complete test transfers approximately 180 MB in total. At an hourly schedule this is roughly 1.8 GB over a ten-test day.
 
 ## Variables
 
@@ -71,7 +74,10 @@ Larger payloads better reflect sustained line rate; they take longer and use mor
 | `ping_ms` / `jitter_ms` | Latency metrics |
 | `payload_mb` | Configured download payload |
 | `download_bytes` / `upload_bytes` | Bytes transferred |
-| `download_seconds` / `upload_seconds` | Duration of each leg |
+| `download_seconds` / `upload_seconds` | Combined duration across samples |
+| `sample_count` | Number of samples used per direction |
+| `download_mbps_min` / `download_mbps_max` | Slowest/fastest download sample |
+| `upload_mbps_min` / `upload_mbps_max` | Slowest/fastest upload sample |
 | `quality` | EXCELLENT / GOOD / OK / SLOW / FAIL |
 | `download_colour` / `upload_colour` | Colour tile codes |
 | `isp_label` | Gigaclear |
