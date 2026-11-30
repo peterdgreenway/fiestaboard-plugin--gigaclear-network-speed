@@ -18,6 +18,10 @@ from src.plugins.base import PluginBase, PluginResult
 logger = logging.getLogger(__name__)
 
 NOTE_WIDTH = 15
+# Cloudflare returned HTTP 403 for individual requests above 10 MB in NAS testing.
+# Keep a conservative 8 MB ceiling per HTTP request.
+MAX_REQUEST_BYTES = 8_000_000
+MAX_PARALLEL_CONNECTIONS = 64
 PLUGIN_UA = "FiestaBoard-Gigaclear-Speed/1.0 (+https://fiestaboard.app)"
 
 # Cloudflare public speed endpoints (no API key)
@@ -140,6 +144,15 @@ def _upload_single_test(payload_bytes: int, timeout: int) -> Tuple[int, float]:
     return len(body), 0.0
 
 
+def _effective_connections(payload_bytes: int, requested_connections: int = 4) -> int:
+    """Scale connection count so no individual HTTP transfer exceeds 8 MB."""
+    if payload_bytes <= 0:
+        return 1
+    requested = max(1, min(8, int(requested_connections)))
+    required = (payload_bytes + MAX_REQUEST_BYTES - 1) // MAX_REQUEST_BYTES
+    return max(1, min(MAX_PARALLEL_CONNECTIONS, max(requested, required)))
+
+
 def _parallel_transfer(
     single_test: Callable[[int, int], Tuple[int, float]],
     payload_bytes: int,
@@ -147,7 +160,7 @@ def _parallel_transfer(
     connections: int = 4,
 ) -> Tuple[float, int, float]:
     """Measure aggregate throughput across concurrent TCP/HTTP connections."""
-    connections = max(1, min(8, connections, payload_bytes))
+    connections = min(_effective_connections(payload_bytes, connections), payload_bytes)
     sizes = [payload_bytes // connections] * connections
     for i in range(payload_bytes % connections):
         sizes[i] += 1
@@ -341,6 +354,14 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             sample_count = max(2, min(5, sample_count))
             parallel_connections = int(self.config.get("parallel_connections", 4) or 4)
             parallel_connections = max(1, min(8, parallel_connections))
+            # Existing saved FiestaBoard settings may still request four connections.
+            # Automatically raise the effective count as needed to keep each request <= 8 MB.
+            effective_counts = []
+            if run_download:
+                effective_counts.append(_effective_connections(payload_bytes, parallel_connections))
+            if run_upload:
+                effective_counts.append(_effective_connections(upload_bytes, parallel_connections))
+            parallel_connections = max(effective_counts or [parallel_connections])
             timeout = int(self.config.get("timeout_seconds", 120) or 120)
             timeout = max(30, min(600, timeout))
 
