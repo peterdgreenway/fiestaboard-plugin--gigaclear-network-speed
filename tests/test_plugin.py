@@ -48,13 +48,21 @@ def test_mbps_math():
     assert abs(mod._mbps(10_000_000, 1.0) - 80.0) < 0.01
 
 
-def test_note_rows_max_15():
-    block, r1, r2, r3 = mod._format_note(940.0, 110.0, 12.0, 30)
-    assert mod._tile_len(r1) <= 15
-    assert mod._tile_len(r2) <= 15
-    assert len(r3) == 15
-    assert "Mbps" in r1
-    assert "30MB" in r3
+def test_note_rows_max_15_and_integer_speeds_align():
+    block, r1, r2, r3 = mod._format_note(297.4, 16.2, 12.0, 30)
+    assert mod._tile_len(r1) == 15
+    assert mod._tile_len(r2) == 15
+    assert mod._tile_len(r3) == 15
+    assert r1 == "GIGACLEAR SPEED"
+    assert r2.startswith("{67} DOWN")
+    assert r3.startswith("{68} UP")
+    # Right edges of the integer values (and the unit suffix) align.
+    assert r2.index("mbs") == r3.index("mbs")
+    assert r2.rstrip().endswith("297mbs")
+    assert r3.rstrip().endswith("16mbs")
+    assert "297mbs" in r2
+    assert "   16mbs" in r3
+    assert block.splitlines() == [r1, r2, r3]
 
 
 def test_default_payload_validation():
