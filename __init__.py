@@ -25,7 +25,9 @@ MAX_REQUEST_BYTES = 8_000_000
 MAX_PARALLEL_CONNECTIONS = 64
 # Keep the in-progress state visible long enough for a normal board poll/render
 # to publish it, even when the measurements finish between two display ticks.
-MIN_TESTING_DISPLAY_SECONDS = 30
+MIN_TESTING_DISPLAY_SECONDS = 150
+# Give the app preview time to render the yellow testing state before network I/O.
+TEST_STARTUP_DELAY_SECONDS = 2
 PLUGIN_UA = "FiestaBoard-Gigaclear-Speed/1.0 (+https://fiestaboard.app)"
 
 # Cloudflare public speed endpoints (no API key)
@@ -297,8 +299,10 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         )
 
     def _run_test_worker(self) -> None:
-        """Run the blocking measurements away from the board render thread."""
+        """Run measurements in the background after a brief preview-friendly delay."""
         try:
+            if TEST_STARTUP_DELAY_SECONDS > 0:
+                time.sleep(TEST_STARTUP_DELAY_SECONDS)
             result = self._perform_test()
         except Exception as exc:
             logger.exception("Gigaclear background test failed")
@@ -321,27 +325,27 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if self._test_running:
                 return self._testing_result()
 
-            # A fast test can finish before FiestaBoard's next display poll.
-            # Hold the yellow ??? state for a minimum visible window so at
-            # least one subsequent render can publish the testing indicator.
+            # Keep the yellow state visible for a generous preview refresh window.
+            # Do not return a completed result before checking whether another
+            # scheduled or explicitly requested test is due.
+            now = time.monotonic()
             if self._test_result is not None:
-                elapsed = time.monotonic() - self._test_started_at
+                elapsed = now - self._test_started_at
                 if elapsed < MIN_TESTING_DISPLAY_SECONDS:
                     return self._testing_result()
-                return self._test_result
 
             interval = max(300, int(self.config.get("refresh_seconds", 3600) or 3600))
             due = self._force_run_pending or (
                 in_window
                 and (
                     self._last_test_finished == 0.0
-                    or time.monotonic() - self._last_test_finished >= interval
+                    or now - self._last_test_finished >= interval
                 )
             )
 
-            if due and in_window:
+            if due and (in_window or self._force_run_pending):
                 self._test_running = True
-                self._test_started_at = time.monotonic()
+                self._test_started_at = now
                 self._force_run_pending = False
                 self._test_result = None
                 worker = threading.Thread(
