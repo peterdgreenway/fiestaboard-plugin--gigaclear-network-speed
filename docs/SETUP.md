@@ -28,12 +28,12 @@ Also set the FiestaBoard page/plugin refresh to the same interval so fetches occ
 ## Enable
 
 1. **Integrations** → **Gigaclear network speed**
-2. Set **Download payload (MB)** — default **30 MB per sample**
-3. Set **Upload payload (MB)** — recommended **30 MB per sample** for your symmetric 250 Mbps service
+2. Set **Download payload (MB)** — default **50 MB per sample**
+3. Set **Upload payload (MB)** — recommended **50 MB per sample** for your symmetric 250 Mbps service
 4. Set **Samples per direction** — default **3** (keep this at 3 for a good balance of consistency and data use)
 5. Set **Parallel connections** — default **4** (concurrent connections within each sample)
 6. Optionally adjust timeouts and whether to run up/down
-4. **Save Changes** (re-runs the test)
+7. **Save Changes** (re-runs the test)
 
 No API key required.
 
@@ -59,12 +59,12 @@ The download and upload figures are right-aligned to the same numeric column. Th
 
 | Setting | Default | Meaning |
 |---------|---------|---------|
-| **Download payload (MB)** | **30** | Each independent download sample |
-| **Upload payload (MB)** | **30** | Each independent upload sample |
+| **Download payload (MB)** | **50** | Each independent download sample |
+| **Upload payload (MB)** | **50** | Each independent upload sample |
 | **Samples per direction** | **3** | Number of independent tests; median speed is displayed |
 | **Parallel connections** | **4** | Concurrent HTTP transfers within each sample |
 
-Larger payloads better reflect sustained line rate; they take longer and use more bandwidth. With the recommended 30 MB × 3 samples in each direction, each complete test transfers approximately 180 MB in total. At an hourly schedule this is roughly 1.8 GB over a ten-test day.
+Larger payloads better reflect sustained line rate; they take longer and use more bandwidth. With the recommended 50 MB × 3 samples in each direction, each complete test transfers approximately 300 MB in total. At an hourly schedule this is roughly 3 GB over a ten-test day. If upgrading from v1.3.0, check the saved **Upload payload (MB)** setting: FiestaBoard may retain the old 10 MB value, so change it to **50 MB** to use the new recommended sample size.
 
 ## Variables
 
