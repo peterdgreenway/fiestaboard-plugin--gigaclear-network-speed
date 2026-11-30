@@ -1,7 +1,7 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.4.8",
+  "version": "1.4.9",
   "live_data": true,
   "description": "Gigaclear line speed with 250 Mbps target status tiles in a Vestaboard Note 15×3.",
   "author": "peterdgreenway",
@@ -20,9 +20,18 @@
       "{{gigaclear_network_speed.note_row3}}"
     ],
     "line_metadata": [
-      {"alignment": "left", "wrap": false},
-      {"alignment": "left", "wrap": false},
-      {"alignment": "left", "wrap": false}
+      {
+        "alignment": "left",
+        "wrap": false
+      },
+      {
+        "alignment": "left",
+        "wrap": false
+      },
+      {
+        "alignment": "left",
+        "wrap": false
+      }
     ]
   },
   "previews": [
@@ -135,10 +144,11 @@
       },
       "timeout_seconds": {
         "type": "integer",
-        "title": "Test timeout (seconds)",
-        "default": 120,
-        "minimum": 30,
-        "maximum": 600
+        "title": "HTTP request timeout (seconds)",
+        "description": "Maximum socket inactivity time for each Cloudflare HTTP request. The complete test also has a 90-second overall deadline.",
+        "default": 20,
+        "minimum": 10,
+        "maximum": 30
       }
     }
   },

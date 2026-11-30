@@ -28,6 +28,9 @@ MAX_PARALLEL_CONNECTIONS = 64
 MIN_TESTING_DISPLAY_SECONDS = 0
 # Give the app preview time to render the yellow testing state before network I/O.
 TEST_STARTUP_DELAY_SECONDS = 2
+# Wall-clock limit for the complete download/upload test.
+MAX_TEST_DURATION_SECONDS = 90
+DEFAULT_REQUEST_TIMEOUT_SECONDS = 20
 PLUGIN_UA = "FiestaBoard-Gigaclear-Speed/1.0 (+https://fiestaboard.app)"
 
 # Cloudflare public speed endpoints (no API key)
@@ -277,6 +280,9 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         self._test_running = False
         self._test_result: PluginResult | None = None
         self._test_started_at = 0.0
+        self._worker_active = False
+        self._active_run_id = 0
+        self._test_watchdog: threading.Timer | None = None
         self._last_test_finished = 0.0
         self._force_run_pending = False
 
@@ -302,8 +308,28 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             },
         )
 
-    def _run_test_worker(self) -> None:
-        """Run measurements in the background after a brief preview-friendly delay."""
+    def _timeout_test(self, run_id: int) -> None:
+        """Publish a visible failure if the complete test exceeds its deadline."""
+        with self._test_lock:
+            if run_id != self._active_run_id or not self._test_running:
+                return
+            row1 = _pad("GIGACLEAR SPEED")
+            row2 = f"{RED} DOWN  FAILED  "
+            row3 = f"{RED} UP    FAILED  "
+            self._test_result = PluginResult(available=True, data={
+                "note_row1": row1, "note_row2": row2, "note_row3": row3,
+                "note_block": f"{row1}\\n{row2}\\n{row3}",
+                "quality": "TIMEOUT", "summary": "Gigaclear speed test timed out",
+                "window_status": "TIMEOUT",
+                "error": f"Speed test exceeded {MAX_TEST_DURATION_SECONDS} seconds",
+                "isp_label": "Gigaclear", "test_server": "Cloudflare",
+            }))
+            self._last_test_finished = time.monotonic()
+            self._test_running = False
+            logger.error("Gigaclear speed test exceeded %s seconds", MAX_TEST_DURATION_SECONDS)
+
+    def _run_test_worker(self, run_id: int) -> None:
+        """Run measurements; a late worker must not overwrite a timeout result."""
         try:
             if TEST_STARTUP_DELAY_SECONDS > 0:
                 time.sleep(TEST_STARTUP_DELAY_SECONDS)
@@ -311,10 +337,17 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         except Exception as exc:
             logger.exception("Gigaclear background test failed")
             result = PluginResult(available=False, error=str(exc)[:120])
-        with self._test_lock:
-            self._test_result = result
-            self._last_test_finished = time.monotonic()
-            self._test_running = False
+        finally:
+            with self._test_lock:
+                if run_id == self._active_run_id:
+                    if self._test_running:
+                        self._test_result = result
+                        self._last_test_finished = time.monotonic()
+                        self._test_running = False
+                    self._worker_active = False
+                    if self._test_watchdog is not None:
+                        self._test_watchdog.cancel()
+                        self._test_watchdog = None
 
     def fetch_data(self) -> PluginResult:
         """Return a testing Note immediately, then the completed result on a later render tick."""
@@ -328,6 +361,9 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
         with self._test_lock:
             if self._test_running:
                 return self._testing_result()
+            # Do not start another run while a timed-out network worker unwinds.
+            if self._worker_active:
+                return self._test_result or self._testing_result()
 
             # Check for a new run before applying the completed-result display hold,
             # so an explicit manual request is never delayed by the previous result.
@@ -349,11 +385,20 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
 
             if due and (in_window or self._force_run_pending):
                 self._test_running = True
+                self._worker_active = True
+                self._active_run_id += 1
+                run_id = self._active_run_id
                 self._test_started_at = now
                 self._force_run_pending = False
                 self._test_result = None
+                self._test_watchdog = threading.Timer(
+                    MAX_TEST_DURATION_SECONDS, self._timeout_test, args=(run_id,)
+                )
+                self._test_watchdog.daemon = True
+                self._test_watchdog.start()
                 worker = threading.Thread(
                     target=self._run_test_worker,
+                    args=(run_id,),
                     name="gigaclear-speed-test",
                     daemon=True,
                 )
@@ -489,8 +534,8 @@ class GigaclearNetworkSpeedPlugin(PluginBase):
             if run_upload:
                 effective_counts.append(_effective_connections(upload_bytes, parallel_connections))
             parallel_connections = max(effective_counts or [parallel_connections])
-            timeout = int(self.config.get("timeout_seconds", 120) or 120)
-            timeout = max(30, min(600, timeout))
+            timeout = int(self.config.get("timeout_seconds", DEFAULT_REQUEST_TIMEOUT_SECONDS) or DEFAULT_REQUEST_TIMEOUT_SECONDS)
+            timeout = max(10, min(30, timeout))
 
             expected_speed_mbps = float(self.config.get("expected_speed_mbps", 250))
             tolerance_percent = float(self.config.get("tolerance_percent", 15))

@@ -128,6 +128,7 @@ def test_fetch_data_returns_testing_note_without_blocking():
     assert result.data["note_row2"] == "{65} DOWN  ???mbps"
     assert result.data["note_row3"] == "{65} UP    ???mbps"
     assert p._test_running
+    assert p._worker_active
 
 
 def test_completed_result_is_published_immediately_after_worker_finishes():
@@ -198,15 +199,50 @@ def test_scheduled_second_test_starts_after_interval():
 def test_worker_waits_two_seconds_before_measurement():
     p = mod.GigaclearNetworkSpeedPlugin({})
     result = mod.PluginResult(available=True, data={"window_status": "ACTIVE"})
+    p._active_run_id = 1
+    p._test_running = True
+    p._worker_active = True
     with patch.object(mod.time, "sleep") as sleep, patch.object(
         p, "_perform_test", return_value=result
     ) as perform:
-        p._run_test_worker()
+        p._run_test_worker(1)
 
     sleep.assert_called_once_with(2)
     perform.assert_called_once_with()
     assert p._test_result is result
     assert not p._test_running
+    assert not p._worker_active
+
+
+def test_timeout_publishes_failure_instead_of_permanent_testing_state():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p._active_run_id = 7
+    p._test_running = True
+    p._worker_active = True
+    with patch.object(mod.time, "monotonic", return_value=200.0):
+        p._timeout_test(7)
+    assert not p._test_running
+    assert p._worker_active
+    assert p._test_result.data["quality"] == "TIMEOUT"
+    assert p._test_result.data["window_status"] == "TIMEOUT"
+    assert p._test_result.data["note_row2"] == "{63} DOWN  FAILED  "
+    assert p._test_result.data["note_row3"] == "{63} UP    FAILED  "
+
+
+def test_stale_worker_cannot_overwrite_timeout_result():
+    p = mod.GigaclearNetworkSpeedPlugin({})
+    p._active_run_id = 3
+    p._test_running = False
+    p._worker_active = True
+    timeout_result = mod.PluginResult(available=True, data={"quality": "TIMEOUT"})
+    p._test_result = timeout_result
+    with patch.object(mod.time, "sleep"), patch.object(
+        p, "_perform_test",
+        return_value=mod.PluginResult(available=True, data={"quality": "GOOD"})
+    ):
+        p._run_test_worker(3)
+    assert p._test_result is timeout_result
+    assert not p._worker_active
 
 
 def test_default_payload_validation():
