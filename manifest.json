@@ -1,9 +1,9 @@
 {
   "id": "gigaclear_network_speed",
   "name": "Gigaclear network speed",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "live_data": true,
-  "description": "Gigaclear line speed in Mbps using repeated Cloudflare transfers and median throughput. Vestaboard Note 15×3.",
+  "description": "Gigaclear line speed with 250 Mbps target status tiles in a Vestaboard Note 15×3.",
   "author": "peterdgreenway",
   "icon": "activity",
   "category": "data",
@@ -16,8 +16,8 @@
       "device_type": "note",
       "rows": [
         "GIGACLEAR SPEED",
-        "{67} DOWN   297mbs",
-        "{68} UP      16mbs"
+        "{66} DOWN  250mbps",
+        "{63} UP    250mbps"
       ]
     },
     {
