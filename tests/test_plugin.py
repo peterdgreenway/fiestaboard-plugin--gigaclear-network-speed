@@ -56,8 +56,10 @@ def test_note_rows_max_15_and_integer_speeds_align():
     assert r1 == "GIGACLEAR SPEED"
     assert r2.startswith("{67} DOWN")
     assert r3.startswith("{68} UP")
-    # Numeric values begin in the same Vestaboard column.
-    assert r2.index("297mbs") == r3.index("16mbs")
+    # Right edges of the integer values (and the unit suffix) align.
+    assert r2.index("mbs") == r3.index("mbs")
+    assert r2.rstrip().endswith("297mbs")
+    assert r3.rstrip().endswith("16mbs")
     assert "297mbs" in r2
     assert "   16mbs" in r3
     assert block.splitlines() == [r1, r2, r3]
