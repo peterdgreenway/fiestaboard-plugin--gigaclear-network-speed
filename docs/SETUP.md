@@ -2,6 +2,8 @@
 
 Measures **download** and **upload** throughput in **Mbps**, plus **ping** and **jitter**, for a Vestaboard **Note** (15×3).
 
+When a test starts, the Note immediately displays **GIGACLEAR SPEED / TESTING IN / PROGRESS ...**. Measurements run in a background worker so the board render is not blocked; the next render tick replaces the status with the completed speed readings. The plugin retains its configured test interval and only starts a new measurement when due.
+
 The test uses Cloudflare’s public speed endpoints from the FiestaBoard host (your Gigaclear line if that is the network path). Each sample uses parallel HTTP connections to better saturate the line. The plugin automatically increases the effective connection count when necessary to keep each individual HTTP request at or below **8 MB**. This avoids the HTTP 403 response observed with larger Cloudflare requests. Each direction runs three independent samples and reports the **median** aggregate speed. This reduces the effect of a single unusually slow or fast request and avoids relying on one TCP stream. The minimum and maximum sample speeds are also exposed as diagnostic variables.
 
 ## Run test now
@@ -23,7 +25,7 @@ FiestaBoard has no custom dashboard buttons. To force a test immediately:
 
 Outside the window the plugin keeps the **last successful** result (or reports outside window if none yet).
 
-Also set the FiestaBoard page/plugin refresh to the same interval so fetches occur on schedule.
+The plugin uses FiestaBoard's live render ticks to change the Note from the temporary testing message to the completed readings. The configured interval above still controls how often a new speed test starts.
 
 ## Enable
 
